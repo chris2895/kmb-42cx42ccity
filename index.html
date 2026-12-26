@@ -1,0 +1,2533 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>九巴 42C / X42C 香港真山勢 60FPS 實景貼圖版 V4.0</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #0f172a;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+    /* 啟動大門 */
+    #start-overlay {
+      position: fixed; inset: 0; z-index: 999;
+      background: linear-gradient(155deg, rgba(168,14,32,0.96), rgba(10,16,28,0.98));
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: #fff; text-align: center; padding: 24px;
+    }
+    .badge-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 10px; }
+    .route-pill {
+      padding: 5px 13px; border-radius: 999px; font-weight: 900; font-size: 14px;
+      border: 2px solid rgba(255,255,255,0.35);
+    }
+    .pill-42c { background: #d61c2a; }
+    .pill-x42c { background: #0066cc; }
+    .pill-v4  { background: #7c3aed; }
+    #start-overlay h1 { margin: 0 0 8px; font-size: clamp(19px, 5.4vw, 28px); }
+    #start-overlay p { max-width: 450px; font-size: 13px; line-height: 1.65; color: #e2e8f0; margin: 0 0 20px; }
+    #btn-start {
+      background: #ffb703; color: #111; border: none; border-radius: 16px;
+      padding: 14px 40px; font-size: 18px; font-weight: 900; cursor: pointer;
+      box-shadow: 0 8px 24px rgba(255,183,3,0.42);
+    }
+    #btn-start:active { transform: scale(0.95); }
+
+    /* 頂部控制列與報站機 */
+    #top-hud {
+      position: fixed; top: max(6px, env(safe-area-inset-top, 6px));
+      left: 8px; right: 8px; z-index: 20;
+      display: flex; flex-direction: column; gap: 5px; pointer-events: none;
+    }
+    .hud-group { display: flex; flex-wrap: wrap; gap: 4.5px; align-items: center; pointer-events: auto; }
+    .hud-btn {
+      background: rgba(15, 20, 30, 0.86); color: #fff;
+      border: 1px solid rgba(255,255,255,0.24); border-radius: 9px;
+      padding: 5.5px 8px; font-size: 11px; font-weight: 800; cursor: pointer;
+      backdrop-filter: blur(6px); white-space: nowrap;
+    }
+    .hud-btn.active-42c { background: #d61c2a; border-color: #ff9aa2; }
+    .hud-btn.active-x42c { background: #0066cc; border-color: #8cc8ff; }
+    .hud-btn.active-cam { background: #f59e0b; color: #111; border-color: #fde68a; }
+    .hud-btn.tex-btn { background: #7c3aed; border-color: #c4b5fd; }
+    .hud-btn.pack-btn { background: #059669; border-color: #6ee7b7; }
+    .hud-btn:active { transform: scale(0.93); }
+
+    #led-board {
+      width: 100%; max-width: 520px;
+      background: #090b0f; border: 2px solid #334155; border-radius: 10px;
+      padding: 5px 10px; color: #ffaa00; pointer-events: auto;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+    }
+    #led-stop {
+      font-size: clamp(12px, 3.1vw, 14px); font-weight: 800;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      text-shadow: 0 0 6px rgba(255,170,0,0.55);
+    }
+    #led-dist { font-size: 12px; font-weight: 800; color: #fde047; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+    /* 右上角 MM2 實時旋轉雷達（直駁地政總署官方高清平面道路圖＋中文路名！）*/
+    #radar-wrap {
+      position: fixed; top: 106px; right: 8px; z-index: 22;
+      width: clamp(104px, 27vw, 134px); height: clamp(104px, 27vw, 134px);
+      border-radius: 50%; border: 3px solid rgba(255,255,255,0.75);
+      background: #dbe4ee; overflow: hidden;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.55); pointer-events: none;
+    }
+    #radar-canvas { width: 100%; height: 100%; display: block; }
+    #radar-road-name {
+      position: fixed; top: calc(106px + clamp(104px, 27vw, 134px) + 4px); right: 8px;
+      z-index: 22; background: rgba(10,16,26,0.86); color: #fde047;
+      font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.22); pointer-events: none; max-width: 150px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center;
+    }
+
+    #toast {
+      position: fixed; top: 108px; left: 50%; transform: translateX(-50%);
+      z-index: 35; background: rgba(10, 14, 22, 0.92); color: #fff;
+      padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 800;
+      opacity: 0; transition: opacity 0.25s; pointer-events: none; white-space: nowrap;
+      border: 1px solid rgba(255,255,255,0.24); max-width: 90vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    #toast.show { opacity: 1; }
+
+    /* 底部觸控駕駛台 */
+    #bottom-hud {
+      position: fixed; bottom: max(10px, env(safe-area-inset-bottom, 10px));
+      left: 8px; right: 8px; z-index: 20;
+      display: flex; align-items: flex-end; justify-content: space-between;
+      gap: 6px; pointer-events: none;
+    }
+    .ctrl-cluster { display: flex; gap: 6px; pointer-events: auto; align-items: flex-end; flex-shrink: 0; }
+    .drive-btn {
+      width: clamp(56px, 16vw, 76px); height: clamp(56px, 15.5vw, 72px);
+      border-radius: 16px; background: rgba(15, 20, 30, 0.78); color: #fff;
+      border: 2px solid rgba(255,255,255,0.3);
+      font-size: clamp(18px, 5vw, 24px); font-weight: 900;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      backdrop-filter: blur(4px); touch-action: none; padding: 0;
+    }
+    .drive-btn span { font-size: 10.5px; font-weight: 800; margin-top: 1px; opacity: 0.92; }
+    .drive-btn.pressed { background: rgba(255, 183, 3, 0.92) !important; color: #111; border-color: #fff; transform: scale(0.93); }
+    .pedal-gas { height: clamp(68px, 19vw, 86px); background: rgba(20, 145, 70, 0.82); border-color: rgba(134, 239, 172, 0.6); }
+    .pedal-brake { height: clamp(60px, 16.5vw, 76px); background: rgba(190, 28, 45, 0.82); border-color: rgba(252, 165, 165, 0.6); }
+
+    #dash-center { pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    #speed-box {
+      background: rgba(12, 16, 24, 0.88); border: 2px solid rgba(255,255,255,0.22);
+      border-radius: 13px; padding: 5px 10px; color: #fff; text-align: center; min-width: 98px;
+    }
+    #speed-val { font-size: clamp(21px, 5.2vw, 27px); font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; }
+    #speed-val.limit { color: #ff4d4f; }
+    #speed-meta { font-size: 10px; color: #cbd5e1; white-space: nowrap; }
+    #btn-door {
+      background: rgba(30, 38, 52, 0.9); color: #f1f5f9;
+      border: 2px solid rgba(255,255,255,0.28); border-radius: 11px;
+      padding: 7px 11px; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap;
+    }
+    #btn-door.ready { background: #16a34a; color: #fff; border-color: #86efac; animation: pulse 1.1s infinite; }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0.7); }
+      50% { box-shadow: 0 0 0 9px rgba(34,197,94,0); }
+    }
+    @media (max-width: 520px) {
+      #dash-center {
+        position: fixed;
+        bottom: calc(max(10px, env(safe-area-inset-bottom, 10px)) + clamp(72px, 20vw, 90px));
+        left: 50%; transform: translateX(-50%);
+        flex-direction: row; gap: 8px;
+      }
+      #speed-box { padding: 4px 9px; min-width: 90px; }
+      #btn-door { padding: 9px 11px; }
+    }
+
+    /* 通用彈窗樣式（貼圖工坊 ＋ 智能補漏）*/
+    .modal-bg {
+      display: none; position: fixed; inset: 0; z-index: 1000;
+      background: rgba(8, 12, 22, 0.88); backdrop-filter: blur(6px);
+      align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 440px; max-height: 90vh; overflow-y: auto;
+      background: #161d2b; color: #f8fafc;
+      border: 1px solid rgba(255,255,255,0.22); border-radius: 16px; padding: 16px;
+    }
+    .modal-card h2 { margin: 0 0 6px; font-size: 17px; color: #fde047; }
+    .modal-card p { margin: 0 0 10px; font-size: 12.2px; line-height: 1.5; color: #cbd5e1; }
+    .modal-card label { display: block; font-size: 12px; font-weight: 800; margin: 9px 0 4px; color: #93c5fd; }
+    .modal-card select, .modal-card input[type=text] {
+      width: 100%; padding: 9px 10px; border-radius: 10px;
+      border: 1px solid #475569; background: #0b1120; color: #fff; font-size: 12.5px;
+    }
+    .tex-preview-row {
+      display: flex; gap: 10px; align-items: center; margin: 10px 0;
+      background: #0b1120; border: 1px solid #334155; border-radius: 10px; padding: 8px;
+    }
+    #tex-preview-img {
+      width: 74px; height: 96px; object-fit: cover; border-radius: 7px;
+      border: 1px solid rgba(255,255,255,0.25); background: #1e293b; flex-shrink: 0;
+    }
+    .tex-info { font-size: 11.5px; line-height: 1.48; color: #cbd5e1; }
+    .tex-info b { color: #fde047; }
+    .row-btns { display: flex; gap: 6px; margin-top: 7px; flex-wrap: wrap; }
+    .row-btns button, .file-pick-label {
+      flex: 1; min-width: 96px; border: none; border-radius: 10px; padding: 9px 10px;
+      font-size: 12px; font-weight: 800; cursor: pointer; text-align: center; display: inline-block;
+    }
+    .btn-primary { background: #7c3aed; color: #fff; }
+    .btn-green   { background: #10b981; color: #052e16; }
+    .btn-blue    { background: #0284c7; color: #fff; }
+    .btn-dark    { background: #334155; color: #fff; }
+    .btn-red     { background: #dc2626; color: #fff; }
+    .scale-btn   { background: #0f172a; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.22) !important; }
+    .scale-btn.active { background: #f59e0b; color: #111; border-color: #fde68a !important; }
+    #tex-status {
+      margin-top: 8px; font-size: 11.5px; color: #a7f3d0; min-height: 20px; line-height: 1.45;
+    }
+    #pack-bar-bg { width: 100%; height: 12px; background: #0f172a; border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
+    #pack-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #10b981, #38bdf8); transition: width 0.25s; }
+    #pack-log { font-size: 12px; color: #93c5fd; min-height: 44px; margin-bottom: 12px; line-height: 1.45; }
+
+    /* bus.glb 與道路簡化微調面板 */
+    #debug-panel {
+      display: none; position: fixed; top: 108px; left: 10px; z-index: 40;
+      width: 230px; background: rgba(12,16,24,0.95); color: #fff;
+      border: 1px solid rgba(255,255,255,0.25); border-radius: 12px; padding: 12px; font-size: 12px;
+    }
+    #debug-panel.open { display: block; }
+    #debug-panel label { display: flex; justify-content: space-between; margin-top: 8px; }
+    #debug-panel input[type=range] { width: 100%; margin: 2px 0; }
+    .mini-toggle {
+      width: 100%; margin-top: 8px; padding: 7px; border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 8px; background: #1e293b; color: #fff; font-weight: 800; font-size: 11.5px; cursor: pointer;
+    }
+    .mini-toggle.on { background: #0f766e; border-color: #5eead4; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="start-overlay">
+    <div class="badge-row">
+      <span class="route-pill pill-42c">42C 藍田站</span>
+      <span class="route-pill pill-x42c">X42C 油塘</span>
+      <span class="route-pill pill-v4">方案 B V4.0</span>
+    </div>
+    <h1>香港真山勢 60FPS × 長亨貼圖工坊版</h1>
+    <p>真實青衣半山落斜與跨海高架橋 × 3D 有蓋行人天橋 × 識轉燈 3D 紅綠燈 × 地政官方 2D 平面雷達。<br>一入去即刻可以撳頂部「<b>🎨 貼圖工坊</b>」，貼上網圖連結或者由手機揀相幫長亨總站同屋邨即時換衫！</p>
+    <button id="btn-start">埋位開工 🚌</button>
+  </div>
+
+  <div id="top-hud">
+    <div class="hud-group">
+      <button id="btn-42c" class="hud-btn active-42c">42C</button>
+      <button id="btn-x42c" class="hud-btn">X42C</button>
+      <button id="btn-cam" class="hud-btn active-cam">視角:追尾</button>
+      <button id="btn-sky" class="hud-btn">☀️日頭</button>
+      <button id="btn-next" class="hud-btn">跳下站</button>
+      <button id="btn-pin" class="hud-btn" title="將目前位置釘做車站真位">📍釘站</button>
+      <button id="btn-tex" class="hud-btn tex-btn">🎨 貼圖工坊</button>
+      <button id="btn-pack" class="hud-btn pack-btn">📥補漏</button>
+      <button id="btn-debug" class="hud-btn" title="模型與地圖設定">⚙️</button>
+    </div>
+    <div id="led-board">
+      <div id="led-stop">正在載入九巴官方 42C 真實路線...</div>
+      <div id="led-dist">-- m</div>
+    </div>
+  </div>
+
+  <!-- 右上角 MM2 旋轉雷達（地政總署官方高清平面道路圖＋中文路名） -->
+  <div id="radar-wrap"><canvas id="radar-canvas" width="210" height="210"></canvas></div>
+  <div id="radar-road-name">青衣長亨</div>
+  <div id="toast">準備開車！</div>
+
+  <!-- 🎨 長亨及各區貼圖工坊彈窗 -->
+  <div id="tex-modal" class="modal-bg">
+    <div class="modal-card">
+      <h2>🎨 香港屋邨與街道貼圖工坊</h2>
+      <p>可以先由 <b>長亨邨／長亨地舖</b> 開始試！直接貼上網上圖片連結，或者下載張網圖再撳「從手機揀相即貼」（100% 無視網站防盜連限制），即刻見到實機效果！</p>
+
+      <label>1. 揀選要換衫嘅屋邨／建築類別</label>
+      <select id="tex-slot-select">
+        <option value="cheunghang">🏢 長亨邨 / 長宏邨（青衣總站區）</option>
+        <option value="podium">🏪 樓下地舖 / 屋邨商場裙樓（0–6.5m）</option>
+        <option value="village">🏠 青衣涌美村 / 牛池灣三層村屋</option>
+        <option value="cheunghong">🏢 長康邨 / 長青邨（青衣山腰）</option>
+        <option value="cheungon">🏢 長安邨 / 青衣北</option>
+        <option value="tsingfu">🏢 青富苑（青衣南橋口）</option>
+        <option value="mall">🏬 大型商場（長亨商場/青衣城/APM）</option>
+        <option value="choihung">🌈 彩虹邨（七彩地標）</option>
+        <option value="industrial">🏭 葵涌 / 觀塘工廠大廈</option>
+        <option value="commercial">🏙️ 九龍灣 / 觀塘玻璃幕牆商廈</option>
+        <option value="residential">🏘️ 私人屋苑 / 居屋（畢架山/匯景等）</option>
+        <option value="road">🛣️ 香港深灰瀝青路面底紋</option>
+      </select>
+
+      <div class="tex-preview-row">
+        <img id="tex-preview-img" alt="貼圖預覽" />
+        <div class="tex-info">
+          目前來源：<b id="tex-src-label">內置寫實香港預設</b><br>
+          GitHub 永久檔名：<b id="tex-gh-name">tex-cheunghang.jpg</b><br>
+          <span style="color:#94a3b8;">日後想永久保存給所有裝置睇，將相片改做呢個檔名 Upload 上 GitHub 即可。</span>
+        </div>
+      </div>
+
+      <label>2A. 貼上網上圖片連結（支援 Wikimedia / 開放圖庫 URL）</label>
+      <input id="tex-url-input" type="text" placeholder="https://upload.wikimedia.org/....jpg" />
+      <div class="row-btns">
+        <button id="btn-tex-apply-url" class="btn-primary">🌐 套用網圖網址</button>
+      </div>
+
+      <label>2B. 或由手機相簿直接揀網圖（零權限錯誤、自動壓縮儲存！）</label>
+      <div class="row-btns">
+        <label class="file-pick-label btn-green">
+          📱 從手機揀相即貼
+          <input id="tex-file-input" type="file" accept="image/*" style="display:none;" />
+        </label>
+        <button id="btn-tex-reset" class="btn-red">🔄 還原預設</button>
+      </div>
+
+      <label>3. 貼圖平鋪縮放密度（即時調整窗格大細）</label>
+      <div class="row-btns">
+        <button class="scale-btn" data-rep="1.65">密格 (1.65x)</button>
+        <button class="scale-btn active" data-rep="1.0">標準 (1.0x)</button>
+        <button class="scale-btn" data-rep="0.55">大張整棟 (0.55x)</button>
+      </div>
+
+      <div id="tex-status">準備就緒：建議先試貼一張長亨邨外牆網圖！</div>
+      <div class="row-btns" style="margin-top:12px;">
+        <button id="btn-tex-close" class="btn-dark">關閉工坊</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 📥 智能補漏打包彈窗 -->
+  <div id="pack-modal" class="modal-bg">
+    <div class="modal-card">
+      <h2>📥 全線地圖智能補漏打包</h2>
+      <p>保留你倉庫現有 <b>map-all.json</b>，專門補抽空心缺口（例如 X42C 青富苑、青衣南橋），合併下載新版覆蓋 GitHub 即可全線無穿窿！</p>
+      <div id="pack-bar-bg"><div id="pack-bar"></div></div>
+      <div id="pack-log">準備就緒：打包期間請保持螢幕長亮。</div>
+      <div class="row-btns">
+        <button id="btn-pack-close" class="btn-dark">關閉</button>
+        <button id="btn-pack-full" class="btn-blue">🔄 強制重抽</button>
+        <button id="btn-pack-patch" class="btn-green">⚡ 智能補漏</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⚙️ 設定與 bus.glb 微調面板 -->
+  <div id="debug-panel">
+    <div style="font-weight:800; margin-bottom:4px;">⚙️ 地圖與 3D 巴士設定</div>
+    <button id="btn-clean-roads" class="mini-toggle on">✂️ 隱藏無謂內街（已開）</button>
+    <button id="btn-clear-pins" class="mini-toggle">📍 還原所有自訂車站釘位</button>
+    <hr style="border:none; border-top:1px solid #334155; margin:8px 0;" />
+    <div id="model-status" style="color:#93c5fd; font-size:11px;">車身：V4 精細 12.8m 紅巴</div>
+    <label>縮放 Scale <span id="v-scale">1.00</span></label>
+    <input id="r-scale" type="range" min="0.1" max="5" step="0.05" value="1" />
+    <label>水平旋轉 RotY <span id="v-roty">0°</span></label>
+    <input id="r-roty" type="range" min="-180" max="180" step="5" value="0" />
+    <label>離地高度 Y <span id="v-posy">0.00</span></label>
+    <input id="r-posy" type="range" min="-2" max="4" step="0.05" value="0" />
+  </div>
+
+  <div id="bottom-hud">
+    <div class="ctrl-cluster">
+      <button id="ctrl-left" class="drive-btn">◀<span>左轉</span></button>
+      <button id="ctrl-right" class="drive-btn">▶<span>右轉</span></button>
+    </div>
+    <div id="dash-center">
+      <button id="btn-door">🚪 開關車門</button>
+      <div id="speed-box">
+        <div id="speed-val">0</div>
+        <div id="speed-meta">km/h ｜ <span id="alt-val">高:72m</span></div>
+      </div>
+    </div>
+    <div class="ctrl-cluster">
+      <button id="ctrl-brake" class="drive-btn pedal-brake">■<span>煞/倒</span></button>
+      <button id="ctrl-gas" class="drive-btn pedal-gas">▲<span>油門</span></button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    // ===== 香港座標轉換系統（與你現有 map-all.json 100% 同一原點！）=====
+    const ORIGIN = { lat: 22.35472, lng: 114.10035 };
+    const COS_LAT = Math.cos(ORIGIN.lat * Math.PI / 180);
+
+    function gpsToXZ(lat, lng) {
+      return {
+        x: (lng - ORIGIN.lng) * 111320 * COS_LAT,
+        z: -(lat - ORIGIN.lat) * 111320
+      };
+    }
+    function xzToGps(x, z) {
+      return {
+        lat: ORIGIN.lat - z / 111320,
+        lng: ORIGIN.lng + x / (111320 * COS_LAT)
+      };
+    }
+
+    const LANDSD_BASEMAP_URL = 'https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/wgs84/{z}/{x}/{y}.png';
+    const LANDSD_LABEL_URL   = 'https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/label/hk/tc/wgs84/{z}/{x}/{y}.png';
+    const STORAGE_KEY_TEX    = 'kmb_v4_custom_textures_v1';
+    const STORAGE_KEY_PINS   = 'kmb_v4_stop_pins_v1';
+
+    const ROUTE_META = {
+      '42C':  { dest: '藍田站', en: 'LAM TIN STN', color: '#ef4444' },
+      'X42C': { dest: '油塘',   en: 'YAU TONG',    color: '#3b82f6' }
+    };
+
+    const CELL_SIZE = 600;
+    const OVERPASS_URLS = [
+      'https://overpass-api.de/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter',
+      'https://overpass.private.coffee/api/interpreter'
+    ];
+
+    // ===== 真實香港 3D 起伏地形函數（長亨 72m 半山落斜、跨海藍巴勒海峽高架橋、呈祥道畢架山爬坡！）=====
+    function smoothstep(e0, e1, v) {
+      const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)));
+      return t * t * (3 - 2 * t);
+    }
+    function gauss(x, z, cx, cz, sig, amp) {
+      const dx = x - cx, dz = z - cz;
+      return amp * Math.exp(-(dx * dx + dz * dz) / (2 * sig * sig));
+    }
+    function getSeaMask(x, z) {
+      // 藍巴勒海峽（青衣與葵涌/荃灣之間：x 約 1000 ~ 1920）
+      const rise = smoothstep(970, 1140, x);
+      const fall = 1.0 - smoothstep(1770, 1940, x);
+      return rise * fall;
+    }
+    function getRawLandY(x, z) {
+      let y = 10.0;
+      // 青衣半山（長亨 72m -> 長康 44m -> 長青 34m -> 青富/長安 ~12-16m）
+      y += gauss(x, z, -40,   -30,  360, 62); // 長亨/長宏山腰
+      y += gauss(x, z, 140,   540,  320, 26); // 長康山坡
+      y += gauss(x, z, 610,  1020,  290, 20); // 長青高台
+      // 九龍山腰（呈祥道、畢架山花園、天馬苑 -> 落斜入黃大仙、彩虹、觀塘）
+      y += gauss(x, z, 6750, 1380, 1150, 52); // 畢架山/呈祥道
+      y += gauss(x, z, 8850, 1250,  720, 28); // 天馬苑/龍翔道
+      y += gauss(x, z, 13750, 5400, 650, 12); // 藍田半山
+      return y;
+    }
+    function getTerrainY(x, z) {
+      const sea = getSeaMask(x, z);
+      const land = getRawLandY(x, z);
+      return land * (1 - sea) + (-4.5) * sea; // 海峽底沉到海面(0m)以下
+    }
+    function getDriveSurfaceY(x, z) {
+      const sea = getSeaMask(x, z);
+      const land = getRawLandY(x, z);
+      if (sea <= 0.001) return land;
+      // 青荃橋 / 青衣南橋：優雅凌空拱起離海面 20-24m！
+      const t = Math.max(0, Math.min(1, (x - 970) / (1940 - 970)));
+      const bridgeDeck = 17.5 + 6.5 * Math.sin(t * Math.PI);
+      return land * (1 - sea) + bridgeDeck * sea;
+    }
+
+    const state = {
+      route: '42C',
+      x: 0, z: 0, y: 72,
+      heading: 2.1,
+      pitch: 0,
+      speed: 0,
+      steer: 0,
+      wheelSpin: 0,
+      doorsOpen: false,
+      doorAnim: 0,
+      passengers: 0,
+      camMode: 0,
+      skyMode: 0,
+      stops: [],
+      routeLineXZ: [],
+      stopIndex: 1,
+      routeCache: {},
+      hasOfflineMap: false,
+      hideMinorRoads: true, // 預設隱藏無謂細街，畫面更乾淨似 42C/X42C 走廊！
+      usingGlb: false
+    };
+
+    const input = { gas: false, brake: false, left: false, right: false };
+    const modelCfg = { scale: 1, rotYDeg: 0, posY: 0 };
+
+    let userStopPins = {};
+    try { userStopPins = JSON.parse(localStorage.getItem(STORAGE_KEY_PINS) || '{}'); } catch (_) {}
+
+    let savedTexPrefs = {};
+    try { savedTexPrefs = JSON.parse(localStorage.getItem(STORAGE_KEY_TEX) || '{}'); } catch (_) {}
+
+    // ===== 音效系統 =====
+    let audioCtx = null;
+    function unlockAudio() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playOctopusBeep(count = 1) {
+      if (!audioCtx) return;
+      for (let i = 0; i < count; i++) {
+        const t = audioCtx.currentTime + i * 0.22;
+        const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+        osc.type = 'sine'; osc.frequency.setValueAtTime(1180, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.exponentialRampToValueAtTime(0.14, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+        osc.connect(g); g.connect(audioCtx.destination);
+        osc.start(t); osc.stop(t + 0.12);
+      }
+    }
+    function playAirBrake() {
+      if (!audioCtx) return;
+      const dur = 0.24;
+      const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * dur, audioCtx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+      const src = audioCtx.createBufferSource(); src.buffer = buf;
+      const flt = audioCtx.createBiquadFilter(); flt.type = 'highpass'; flt.frequency.value = 2500;
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.06, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      src.connect(flt); flt.connect(g); g.connect(audioCtx.destination); src.start();
+    }
+    function announceStop(text) {
+      try {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'zh-HK'; u.rate = 1.04;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    }
+
+    let toastTimer = null;
+    function showToast(msg, ms = 2900) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+    }
+
+    // ===== Three.js 場景、天空與海面 =====
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x7cc0f8);
+    scene.fog = new THREE.FogExp2(0x9cd0fa, 0.00135);
+
+    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.18, 980);
+
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x3b4454, 1.05);
+    scene.add(hemiLight);
+    const sunLight = new THREE.DirectionalLight(0xfff7e6, 1.38);
+    sunLight.position.set(120, 260, 90);
+    scene.add(sunLight);
+
+    function createSkyTexture(mode) {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 0, 256);
+      if (mode === 0) {
+        g.addColorStop(0, '#1e6fd9'); g.addColorStop(0.55, '#72bcf8'); g.addColorStop(1, '#dcf0fd');
+      } else if (mode === 1) {
+        g.addColorStop(0, '#1d3557'); g.addColorStop(0.45, '#b5545c'); g.addColorStop(0.82, '#f4a261'); g.addColorStop(1, '#ffd699');
+      } else {
+        g.addColorStop(0, '#040712'); g.addColorStop(0.65, '#0f1b33'); g.addColorStop(1, '#1e293b');
+      }
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 256);
+      if (mode < 2) {
+        ctx.fillStyle = mode === 0 ? 'rgba(255,255,255,0.68)' : 'rgba(255,220,185,0.45)';
+        for (let i = 0; i < 24; i++) {
+          ctx.beginPath();
+          ctx.ellipse((i * 53) % 512, 36 + ((i * 29) % 105), 30 + (i % 4) * 12, 8 + (i % 3) * 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        for (let i = 0; i < 90; i++) ctx.fillRect((i * 79) % 512, (i * 31) % 150, 1.5, 1.5);
+      }
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+    const skyMat = new THREE.MeshBasicMaterial({ map: createSkyTexture(0), side: THREE.BackSide, fog: false });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(780, 20, 14), skyMat);
+    scene.add(skyDome);
+
+    // 藍巴勒海峽與維港海面（統一鎖定 y = 0m，山坡高於 8m，海峽底低於 0m 自然露海！）
+    const seaMat = new THREE.MeshStandardMaterial({ color: 0x0b6aa4, roughness: 0.25, metalness: 0.35, side: THREE.DoubleSide });
+    const seaPlane = new THREE.Mesh(new THREE.PlaneGeometry(34000, 24000), seaMat);
+    seaPlane.rotation.x = -Math.PI / 2;
+    seaPlane.position.set(7000, 0, 2500);
+    scene.add(seaPlane);
+
+    const terrainMat = new THREE.MeshStandardMaterial({ color: 0x566452, roughness: 0.96, side: THREE.DoubleSide });
+
+    // ===== 12 大香港分區屋邨 / 村屋 / 地舖 / 地標材質系統（全部支援網圖 URL ＋ 手機相簿 ＋ GitHub .jpg！）=====
+    function createRoadCanvas(lanes, realAsphaltImg = null) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#2c323c'; ctx.fillRect(0, 0, 256, 256);
+      if (realAsphaltImg) {
+        ctx.globalAlpha = 0.88; ctx.drawImage(realAsphaltImg, 0, 0, 256, 256); ctx.globalAlpha = 1.0;
+      } else {
+        for (let i = 0; i < 3600; i++) {
+          const v = 34 + Math.floor(Math.random() * 32);
+          ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+          ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+        }
+      }
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(6, 0, 4, 256); ctx.fillRect(246, 0, 4, 256);
+      if (lanes >= 2) { ctx.fillRect(13, 0, 3, 256); ctx.fillRect(240, 0, 3, 256); }
+      ctx.fillStyle = '#f8fafc';
+      if (lanes >= 4) {
+        ctx.fillRect(124, 0, 3, 256); ctx.fillRect(129, 0, 3, 256);
+        for (let y = 16; y < 256; y += 64) { ctx.fillRect(64, y, 4, 34); ctx.fillRect(188, y, 4, 34); }
+      } else {
+        for (let y = 18; y < 256; y += 64) ctx.fillRect(126, y, 4, 34);
+      }
+      return c;
+    }
+    function makeTexFromCanvas(c) {
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+      return tex;
+    }
+
+    const defaultRoadCanvas = createRoadCanvas(2);
+    const roadMats = [
+      new THREE.MeshStandardMaterial({ map: makeTexFromCanvas(createRoadCanvas(4)), roughness: 0.88, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ map: makeTexFromCanvas(createRoadCanvas(2)), roughness: 0.90, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ map: makeTexFromCanvas(createRoadCanvas(1)), roughness: 0.92, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ color: 0x333944, roughness: 0.92, side: THREE.DoubleSide })
+    ];
+
+    function createSidewalkTex() {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#9aa1ab'; ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = 'rgba(55,62,72,0.42)'; ctx.lineWidth = 2;
+      for (let i = 0; i < 128; i += 32) {
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(128, i); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 128); ctx.stroke();
+      }
+      ctx.fillStyle = '#cbd5e1'; ctx.fillRect(0, 0, 8, 128); ctx.fillRect(120, 0, 8, 128);
+      return makeTexFromCanvas(c);
+    }
+    const sidewalkMat = new THREE.MeshStandardMaterial({ map: createSidewalkTex(), roughness: 0.92, side: THREE.DoubleSide });
+
+    // 香港 3D 有蓋行人天橋（灰白石屎橋身 ＋ 經典深綠波浪瓦頂！）
+    function createFootbridgeTex() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#d1d5db'; ctx.fillRect(0, 0, 256, 128);
+      ctx.fillStyle = '#1e5631'; ctx.fillRect(0, 0, 256, 22); // 頂部綠色簷篷邊
+      ctx.fillStyle = '#cbd5e1'; ctx.fillRect(0, 22, 256, 36); // 中段通風欄杆位
+      ctx.fillStyle = '#475569';
+      for (let x = 8; x < 256; x += 24) ctx.fillRect(x, 26, 14, 28);
+      ctx.fillStyle = '#9ca3af'; ctx.fillRect(0, 58, 256, 70); // 底部實心石屎橋樑
+      ctx.strokeStyle = 'rgba(71,85,105,0.35)'; ctx.lineWidth = 2;
+      for (let x = 0; x < 256; x += 64) { ctx.beginPath(); ctx.moveTo(x, 58); ctx.lineTo(x, 128); ctx.stroke(); }
+      return makeTexFromCanvas(c);
+    }
+    const overpassWallMat = new THREE.MeshStandardMaterial({ map: createFootbridgeTex(), roughness: 0.84, side: THREE.DoubleSide });
+    const overpassRoofMat = new THREE.MeshStandardMaterial({ color: 0x1e5631, roughness: 0.72, side: THREE.DoubleSide });
+    const undersideMat    = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.95, side: THREE.DoubleSide });
+    const bridgeRailMat   = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.48, metalness: 0.35, side: THREE.DoubleSide });
+    const bridgePierMat   = new THREE.MeshStandardMaterial({ color: 0x7c8591, roughness: 0.9, side: THREE.DoubleSide });
+    const lampPoleMat     = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.55, roughness: 0.45, side: THREE.DoubleSide });
+    const lampBulbMat     = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide });
+
+    // 生成各區專屬高精度預設香港外牆貼圖
+    function makeHkFacadeCanvas(kind, isNight = false) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 512;
+      const ctx = c.getContext('2d');
+
+      if (kind === 'podium') {
+        // 樓下 0-6.5m 香港地舖／屋邨商場門面（徹底破除初代 OMSI 複製感！）
+        ctx.fillStyle = isNight ? '#1f2937' : '#d6d3cd';
+        ctx.fillRect(0, 0, 256, 512);
+        ctx.fillStyle = '#334155'; ctx.fillRect(0, 0, 256, 55); // 一樓石屎簷篷
+        const signs = ['#dc2626', '#0284c7', '#16a34a', '#d97706'];
+        for (let i = 0; i < 4; i++) {
+          const x = 6 + i * 62;
+          // 招牌燈箱
+          ctx.fillStyle = signs[i]; ctx.fillRect(x, 76, 54, 72);
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 6, 94, 42, 12); ctx.fillRect(x + 12, 118, 30, 10);
+          // 落地玻璃舖面與鐵閘
+          ctx.fillStyle = isNight ? '#fef08a' : '#2c3e50';
+          ctx.fillRect(x + 2, 175, 50, 260);
+          ctx.fillStyle = isNight ? '#fbbf24' : '#94a3b8';
+          ctx.fillRect(x + 8, 195, 38, 120);
+          // 地腳石屎
+          ctx.fillStyle = '#475569'; ctx.fillRect(x, 440, 54, 72);
+        }
+        return c;
+      }
+
+      if (kind === 'village') {
+        // 新界／青衣涌美村三層紙皮石磁磚村屋＋露台玻璃門！
+        ctx.fillStyle = isNight ? '#443b37' : '#f1dfd3';
+        ctx.fillRect(0, 0, 256, 512);
+        // 細密紙皮石磁磚線
+        ctx.strokeStyle = isNight ? 'rgba(0,0,0,0.22)' : 'rgba(130,95,75,0.16)';
+        ctx.lineWidth = 1;
+        for (let y = 0; y < 512; y += 16) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke(); }
+        for (let x = 0; x < 256; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke(); }
+        // 三層樓：露台大玻璃門＋鋁窗＋黑色鐵欄
+        for (let fl = 0; fl < 3; fl++) {
+          const y = 32 + fl * 162;
+          // 層板線
+          ctx.fillStyle = isNight ? '#292524' : '#d6b9a5'; ctx.fillRect(0, y - 14, 256, 12);
+          // 露台大門
+          ctx.fillStyle = isNight ? '#fde68a' : '#334155'; ctx.fillRect(24, y + 10, 96, 118);
+          ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 4; ctx.strokeRect(24, y + 10, 96, 118);
+          // 露台鐵欄
+          ctx.fillStyle = '#1e293b'; ctx.fillRect(16, y + 84, 112, 46);
+          ctx.fillStyle = isNight ? '#374151' : '#94a3b8';
+          for (let bx = 22; bx < 124; bx += 12) ctx.fillRect(bx, y + 88, 4, 38);
+          // 右邊兩隻睡房窗＋冷氣
+          ctx.fillStyle = isNight ? '#1e293b' : '#475569';
+          ctx.fillRect(148, y + 20, 42, 44); ctx.fillRect(200, y + 20, 42, 44);
+          ctx.fillStyle = '#e2e8f0'; ctx.fillRect(148, y + 66, 20, 14);
+        }
+        return c;
+      }
+
+      if (kind === 'choihung') {
+        // 彩虹邨七色彩虹漸變外牆！
+        const rainbow = ['#ef4444', '#f97316', '#facc15', '#22c55e', '#38bdf8', '#6366f1', '#a855f7'];
+        ctx.fillStyle = isNight ? '#272c38' : '#f1f5f9'; ctx.fillRect(0, 0, 256, 512);
+        for (let r = 0; r < 14; r++) {
+          const y = 14 + r * 35;
+          ctx.fillStyle = rainbow[r % rainbow.length];
+          ctx.globalAlpha = isNight ? 0.55 : 0.92;
+          ctx.fillRect(0, y, 256, 14);
+          ctx.globalAlpha = 1.0;
+          for (let col = 0; col < 6; col++) {
+            const x = 14 + col * 40;
+            ctx.fillStyle = isNight ? (Math.random() < 0.4 ? '#fef08a' : '#111827') : '#334155';
+            ctx.fillRect(x, y + 15, 24, 15);
+          }
+        }
+        return c;
+      }
+
+      if (kind === 'mall') {
+        // 大型商場（青衣城 / 長亨商場 / 荷里活 / APM 平台）
+        ctx.fillStyle = isNight ? '#1e293b' : '#dce3ec'; ctx.fillRect(0, 0, 256, 512);
+        ctx.fillStyle = '#0284c7'; ctx.fillRect(0, 0, 256, 48);
+        ctx.fillStyle = '#facc15'; ctx.fillRect(24, 12, 208, 22);
+        for (let r = 0; r < 5; r++) {
+          const y = 70 + r * 86;
+          ctx.fillStyle = isNight ? '#38bdf8' : '#4a7091';
+          ctx.fillRect(14, y, 228, 62);
+          ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 4;
+          for (let x = 14; x <= 242; x += 57) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 62); ctx.stroke(); }
+        }
+        return c;
+      }
+
+      // 其他公屋／屋苑／商廈／工廈分區配色表
+      const palettes = {
+        cheunghang:  { bg: '#ece4d5', band: '#d96b27', band2: '#9a3412', win: '#374151' }, // 長亨暖米橙啡
+        cheunghong:  { bg: '#e5ece8', band: '#2f855a', band2: '#3182ce', win: '#334155' }, // 長康復古藍綠
+        cheungon:    { bg: '#f1f5f9', band: '#0284c7', band2: '#38bdf8', win: '#334155' }, // 長安清爽湖水藍
+        tsingfu:     { bg: '#e2e8f0', band: '#eab308', band2: '#2563eb', win: '#1e293b' }, // 青富現代黃藍
+        industrial:  { bg: '#cfc9bf', band: '#52525b', band2: '#71717a', win: '#27272a' }, // 葵涌/觀塘工廈
+        commercial:  { bg: '#64829e', band: '#0ea5e9', band2: '#1e3a5f', win: '#1e293b' }, // 玻璃幕牆商廈
+        residential: { bg: '#efe7e2', band: '#b45309', band2: '#be185d', win: '#334155' }  // 屋苑/居屋
+      };
+      const pal = palettes[kind] || palettes.residential;
+      ctx.fillStyle = isNight ? '#282d38' : pal.bg;
+      ctx.fillRect(0, 0, 256, 512);
+
+      // 輕微風化石屎紋
+      for (let i = 0; i < 450; i++) {
+        ctx.fillStyle = isNight ? 'rgba(0,0,0,0.14)' : 'rgba(60,55,48,0.05)';
+        ctx.fillRect(Math.random() * 256, Math.random() * 512, 14, 3);
+      }
+
+      // 香港屋邨標誌色帶
+      ctx.fillStyle = pal.band; ctx.fillRect(0, 0, 256, 20); ctx.fillRect(0, 244, 256, 14);
+      ctx.fillStyle = pal.band2; ctx.fillRect(0, 20, 256, 8); ctx.fillRect(0, 258, 256, 6);
+
+      if (kind === 'commercial') {
+        for (let r = 0; r < 15; r++) {
+          const y = 32 + r * 31;
+          ctx.fillStyle = isNight ? '#0f172a' : '#2d4d6d';
+          ctx.fillRect(6, y, 244, 23);
+          for (let col = 0; col < 8; col++) {
+            const lit = isNight ? (Math.random() < 0.35) : (Math.random() < 0.14);
+            ctx.fillStyle = lit ? '#fde68a' : (isNight ? '#1e293b' : '#5382ab');
+            ctx.fillRect(10 + col * 30, y + 2, 24, 19);
+          }
+        }
+      } else {
+        for (let r = 0; r < 15; r++) {
+          for (let col = 0; col < 6; col++) {
+            const x = 14 + col * 40, y = 34 + r * 31;
+            ctx.fillStyle = isNight ? '#111827' : pal.win;
+            ctx.fillRect(x, y, 24, 18);
+            const lit = isNight ? (Math.random() < 0.42) : (Math.random() < 0.06);
+            ctx.fillStyle = lit ? '#fef08a' : (isNight ? '#1e293b' : '#475569');
+            ctx.fillRect(x + 2, y + 2, 20, 14);
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillRect(x + 11, y + 2, 2, 14);
+            ctx.fillRect(x + 16, y + 11, 6, 5);
+          }
+        }
+      }
+      return c;
+    }
+
+    const BLDG_SLOTS = [
+      'cheunghang', 'podium', 'village', 'cheunghong', 'cheungon',
+      'tsingfu', 'mall', 'choihung', 'industrial', 'commercial', 'residential'
+    ];
+    const slotDefaultDay = {};
+    const slotDefaultNight = {};
+    const slotPreviewDataUrl = {};
+    const slotCustomTex = {};
+    const slotSourceLabel = {};
+    const slotMats = {};
+
+    BLDG_SLOTS.forEach(slot => {
+      const cDay = makeHkFacadeCanvas(slot, false);
+      const cNight = makeHkFacadeCanvas(slot, true);
+      slotDefaultDay[slot] = makeTexFromCanvas(cDay);
+      slotDefaultNight[slot] = makeTexFromCanvas(cNight);
+      slotPreviewDataUrl[slot] = cDay.toDataURL('image/png');
+      slotSourceLabel[slot] = '內置寫實香港預設';
+      slotMats[slot] = new THREE.MeshStandardMaterial({
+        map: slotDefaultDay[slot],
+        roughness: slot === 'commercial' ? 0.35 : 0.82,
+        metalness: slot === 'commercial' ? 0.35 : 0.05,
+        vertexColors: true,
+        side: THREE.DoubleSide
+      });
+    });
+
+    // 黃大仙祠專屬紅牆金瓦材質
+    const wtsWallMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.72, side: THREE.DoubleSide });
+    const wtsRoofMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.42, metalness: 0.25, side: THREE.DoubleSide });
+    const roofMat        = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92, side: THREE.DoubleSide });
+    const villageRoofMat = new THREE.MeshStandardMaterial({ color: 0x8c4a3c, roughness: 0.88, side: THREE.DoubleSide });
+
+    // ===== 貼圖工坊核心：即時載入網圖 URL / 手機相簿 DataURL / GitHub 檔案 =====
+    function applyRepeatToSlot(slot, rep) {
+      const scale = Number(rep) || 1.0;
+      if (slot === 'road') {
+        roadMats.slice(0, 3).forEach(m => { if (m.map) { m.map.repeat.set(1, scale); m.map.needsUpdate = true; } });
+        return;
+      }
+      const tex = slotCustomTex[slot] || slotMats[slot]?.map;
+      if (tex) {
+        tex.repeat.set(scale, scale);
+        tex.needsUpdate = true;
+      }
+    }
+
+    function applyImageObjToSlot(slot, img, srcLabel, previewSrc, saveEntry = null) {
+      const rep = (savedTexPrefs[slot] && savedTexPrefs[slot].rep) || 1.0;
+      if (slot === 'road') {
+        roadMats[0].map = makeTexFromCanvas(createRoadCanvas(4, img)); roadMats[0].needsUpdate = true;
+        roadMats[1].map = makeTexFromCanvas(createRoadCanvas(2, img)); roadMats[1].needsUpdate = true;
+        roadMats[2].map = makeTexFromCanvas(createRoadCanvas(1, img)); roadMats[2].needsUpdate = true;
+        slotCustomTex.road = roadMats[1].map;
+      } else {
+        const tex = new THREE.Texture(img);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 8;
+        tex.repeat.set(rep, rep);
+        tex.needsUpdate = true;
+        slotCustomTex[slot] = tex;
+        slotMats[slot].map = tex;
+        slotMats[slot].needsUpdate = true;
+      }
+      slotSourceLabel[slot] = srcLabel;
+      if (previewSrc) slotPreviewDataUrl[slot] = previewSrc;
+
+      if (saveEntry) {
+        savedTexPrefs[slot] = { ...savedTexPrefs[slot], ...saveEntry, rep };
+        try { localStorage.setItem(STORAGE_KEY_TEX, JSON.stringify(savedTexPrefs)); }
+        catch (_) { showToast('⚠️ 手機瀏覽器儲存空間將滿，但今次試貼已生效！', 3400); }
+      }
+      refreshTexModalUI();
+    }
+
+    function loadExternalUrlToSlot(slot, url, save = true) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          applyImageObjToSlot(slot, img, '🌐 網上貼圖連結', url, save ? { type: 'url', value: url } : null);
+          resolve(true);
+        };
+        img.onerror = () => reject(new Error('CORS_OR_LOAD_FAIL'));
+        img.src = url;
+      });
+    }
+
+    function loadDataUrlToSlot(slot, dataUrl, srcLabel = '📱 手機相簿自訂圖', save = true) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          applyImageObjToSlot(slot, img, srcLabel, dataUrl, save ? { type: 'data', value: dataUrl } : null);
+          resolve(true);
+        };
+        img.onerror = () => reject(new Error('DATA_LOAD_FAIL'));
+        img.src = dataUrl;
+      });
+    }
+
+    // 啟動時自動載入：1) 手機剛貼過嘅網圖/相簿圖 -> 2) GitHub 倉庫 tex-<slot>.jpg -> 3) 內置寫實預設
+    async function initAllCustomTextures() {
+      const allSlots = [...BLDG_SLOTS, 'road'];
+      for (const slot of allSlots) {
+        const pref = savedTexPrefs[slot];
+        if (pref && pref.value) {
+          try {
+            if (pref.type === 'data') await loadDataUrlToSlot(slot, pref.value, '📱 手機已存貼圖', false);
+            else if (pref.type === 'url') await loadExternalUrlToSlot(slot, pref.value, false);
+            if (pref.rep) applyRepeatToSlot(slot, pref.rep);
+            continue;
+          } catch (_) {}
+        }
+        // 嘗試讀取 GitHub 同目錄嘅 tex-<slot>.jpg
+        const ghUrl = `./tex-${slot}.jpg`;
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => applyImageObjToSlot(slot, img, `📦 GitHub 倉庫 (${ghUrl})`, ghUrl, null);
+        img.src = ghUrl;
+      }
+    }
+
+    // ===== 空間分格 OSM 世界資料庫 ＋ 8 區香港屋邨座標分類器 =====
+    const worldStore = new Map();
+    const activeCellMeshes = new Map();
+    const fetchedLiveCells = new Set();
+    const masterRoads = [];
+    const masterBldgs = [];
+    const roadSigSet = new Set();
+    const bldgSigSet = new Set();
+    let liveFetchBusy = false;
+    let lastLiveFetchTime = 0;
+
+    function getCellKey(x, z) { return `${Math.floor(x / CELL_SIZE)}_${Math.floor(z / CELL_SIZE)}`; }
+    function ensureCellData(key) {
+      if (!worldStore.has(key)) worldStore.set(key, { roads: [], buildings: [] });
+      return worldStore.get(key);
+    }
+    function registerRoad(road) {
+      if (!road.p || road.p.length < 4) return null;
+      const p = road.p;
+      const sig = `${p[0]},${p[1]},${p[p.length - 2]},${p[p.length - 1]},${p.length}`;
+      if (roadSigSet.has(sig)) return null;
+      roadSigSet.add(sig);
+      masterRoads.push(road);
+      const key = getCellKey((p[0] + p[p.length - 2]) * 0.5, (p[1] + p[p.length - 1]) * 0.5);
+      ensureCellData(key).roads.push(road);
+      return key;
+    }
+    function registerBldg(bldg) {
+      if (!bldg.p || bldg.p.length < 6) return null;
+      const p = bldg.p;
+      const sig = `${p[0]},${p[1]},${p[2]},${p[3]},${p.length}`;
+      if (bldgSigSet.has(sig)) return null;
+      bldgSigSet.add(sig);
+      masterBldgs.push(bldg);
+      let sx = 0, sz = 0, n = p.length / 2;
+      for (let i = 0; i < p.length; i += 2) { sx += p[i]; sz += p[i + 1]; }
+      const key = getCellKey(sx / n, sz / n);
+      ensureCellData(key).buildings.push(bldg);
+      return key;
+    }
+
+    // 判斷一棟 OSM 建築屬於香港邊個特色區／村屋／商場／地標！
+    function classifyHkBuilding(cx, cz, h, area, rawStyle) {
+      // 1. 黃大仙祠地標（朱紅圍牆金瓦）
+      if (Math.hypot(cx - 9520, cz - 1280) < 250) return 'wongtaisin';
+      // 2. 彩虹邨（七彩地標）
+      if (Math.hypot(cx - 10660, cz - 2230) < 340 && h > 14) return 'choihung';
+      // 3. 身材自動分流：三層新界村屋（涌美老屋村、藍田村、牛池灣村）
+      if (h <= 13 && area < 340) return 'village';
+      // 4. 大型商場／屋邨平台
+      if (h >= 6 && h <= 25 && area > 1150) return 'mall';
+
+      // 5. 青衣各屋邨分區精準識別（長亨、長康、長安、青富！）
+      if (cx < 1060) {
+        if (cx > -620 && cx < 460 && cz > -420 && cz < 380) return 'cheunghang'; // 長亨/長宏
+        if (cz <= -420) return 'cheungon';                                       // 長安/青衣北
+        if (cz >= 1180) return 'tsingfu';                                        // 青富苑
+        return 'cheunghong';                                                     // 長康/長青
+      }
+
+      // 6. 荃灣/葵涌/東九龍：按用途與工業/商業地帶分流
+      if (rawStyle === 3) return 'industrial';
+      if (rawStyle === 2) return 'commercial';
+      if (cx > 2300 && cx < 5200 && cz > -400 && cz < 1800) return (Math.abs(Math.round(cx)) % 3 === 0) ? 'residential' : 'industrial';
+      if (cx > 11400 && cx < 13400 && cz > 3200 && cz < 5200) return (Math.abs(Math.round(cz)) % 2 === 0) ? 'commercial' : 'industrial';
+      return 'residential';
+    }
+
+    // ===== 幾何防撞與合併繪製器 =====
+    function pointInPoly(px, pz, poly) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i][0], zi = poly[i][1], xj = poly[j][0], zj = poly[j][1];
+        if (((zi > pz) !== (zj > pz)) && (px < (xj - xi) * (pz - zi) / ((zj - zi) || 1e-9) + xi)) inside = !inside;
+      }
+      return inside;
+    }
+    function segIntersectsSeg(ax, az, bx, bz, cx, cz, dx, dz) {
+      const ccw = (p1x, p1z, p2x, p2z, p3x, p3z) => (p3z - p1z) * (p2x - p1x) > (p2z - p1z) * (p3x - p1x);
+      return (ccw(ax, az, cx, cz, dx, dz) !== ccw(bx, bz, cx, cz, dx, dz)) &&
+             (ccw(ax, az, bx, bz, cx, cz) !== ccw(ax, az, bx, bz, dx, dz));
+    }
+    function buildingHitsAnyRoad(poly, bMinX, bMaxX, bMinZ, bMaxZ, segList) {
+      for (let s = 0; s < segList.length; s++) {
+        const seg = segList[s];
+        if (seg.maxX < bMinX || seg.minX > bMaxX || seg.maxZ < bMinZ || seg.minZ > bMaxZ) continue;
+        const mx = (seg.x0 + seg.x1) * 0.5, mz = (seg.z0 + seg.z1) * 0.5;
+        if (pointInPoly(mx, mz, poly) || pointInPoly(seg.x0, seg.z0, poly) || pointInPoly(seg.x1, seg.z1, poly)) return true;
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i], c = poly[(i + 1) % poly.length];
+          if (segIntersectsSeg(seg.x0, seg.z0, seg.x1, seg.z1, a[0], a[1], c[0], c[1])) return true;
+        }
+      }
+      return false;
+    }
+
+    function newBucket() { return { pos: [], norm: [], uv: [], col: [] }; }
+    function pushTri(bk, x0,y0,z0, u0,v0, x1,y1,z1, u1,v1, x2,y2,z2, u2,v2, nx,ny,nz, r=1, g=1, b=1) {
+      bk.pos.push(x0,y0,z0, x1,y1,z1, x2,y2,z2);
+      bk.norm.push(nx,ny,nz, nx,ny,nz, nx,ny,nz);
+      bk.uv.push(u0,v0, u1,v1, u2,v2);
+      bk.col.push(r,g,b, r,g,b, r,g,b);
+    }
+    function pushQuad(bk, x0,y0,z0, x1,y1,z1, x2,y2,z2, x3,y3,z3, nx,ny,nz, r=1, g=1, b=1) {
+      pushTri(bk, x0,y0,z0, 0,0, x1,y1,z1, 1,0, x2,y2,z2, 1,1, nx,ny,nz, r,g,b);
+      pushTri(bk, x0,y0,z0, 0,0, x2,y2,z2, 1,1, x3,y3,z3, 0,1, nx,ny,nz, r,g,b);
+    }
+    function createMergedMesh(bk, material, useVertexColors = false) {
+      if (!bk.pos.length) return null;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(bk.pos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(bk.norm, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(bk.uv, 2));
+      if (useVertexColors) geo.setAttribute('color', new THREE.Float32BufferAttribute(bk.col, 3));
+      return new THREE.Mesh(geo, material);
+    }
+
+    const ROAD_WIDTHS = [13.0, 10.6, 8.8, 7.2, 5.8];
+    const ROAD_OFF_Y  = [0.22, 0.19, 0.16, 0.13, 0.10];
+
+    function buildCellGroup(key) {
+      const data = worldStore.get(key);
+      if (!data) return null;
+      const group = new THREE.Group();
+
+      const [cx, cz] = key.split('_').map(Number);
+      const xStart = cx * CELL_SIZE, zStart = cz * CELL_SIZE;
+
+      // 1. 生成該格「3D 真實香港起伏山坡地形網格」（8x8 細分，過海峽自然沉落海面以下！）
+      const tGeo = new THREE.PlaneGeometry(CELL_SIZE, CELL_SIZE, 8, 8);
+      tGeo.rotateX(-Math.PI / 2);
+      const tPos = tGeo.attributes.position;
+      for (let i = 0; i < tPos.count; i++) {
+        const wx = xStart + CELL_SIZE * 0.5 + tPos.getX(i);
+        const wz = zStart + CELL_SIZE * 0.5 + tPos.getZ(i);
+        tPos.setY(i, getTerrainY(wx, wz) - 0.18);
+      }
+      tGeo.computeVertexNormals();
+      const tMesh = new THREE.Mesh(tGeo, terrainMat);
+      tMesh.position.set(xStart + CELL_SIZE * 0.5, 0, zStart + CELL_SIZE * 0.5);
+      group.add(tMesh);
+
+      // 收集防撞馬路線段
+      const cMinX = xStart - 60, cMaxX = xStart + CELL_SIZE + 60;
+      const cMinZ = zStart - 60, cMaxZ = zStart + CELL_SIZE + 60;
+      const collisionSegs = [];
+      for (let gx = -1; gx <= 1; gx++) {
+        for (let gz = -1; gz <= 1; gz++) {
+          const nb = worldStore.get(`${cx + gx}_${cz + gz}`);
+          if (!nb) continue;
+          for (const r of nb.roads) {
+            if (state.hideMinorRoads && (r.t ?? 2) >= 4) continue;
+            const pts = r.p;
+            for (let i = 0; i < pts.length - 2; i += 2) {
+              const x0 = pts[i], z0 = pts[i + 1], x1 = pts[i + 2], z1 = pts[i + 3];
+              const minX = Math.min(x0, x1) - 1.2, maxX = Math.max(x0, x1) + 1.2;
+              const minZ = Math.min(z0, z1) - 1.2, maxZ = Math.max(z0, z1) + 1.2;
+              if (maxX < cMinX || minX > cMaxX || maxZ < cMinZ || minZ > cMaxZ) continue;
+              collisionSegs.push({ x0, z0, x1, z1, minX, maxX, minZ, maxZ });
+            }
+          }
+        }
+      }
+      if (state.routeLineXZ.length > 1) {
+        for (let i = 0; i < state.routeLineXZ.length - 1; i++) {
+          const a = state.routeLineXZ[i], b = state.routeLineXZ[i + 1];
+          const minX = Math.min(a.x, b.x) - 1.8, maxX = Math.max(a.x, b.x) + 1.8;
+          const minZ = Math.min(a.z, b.z) - 1.8, maxZ = Math.max(a.z, b.z) + 1.8;
+          if (maxX < cMinX || minX > cMaxX || maxZ < cMinZ || minZ > cMaxZ) continue;
+          collisionSegs.push({ x0: a.x, z0: a.z, x1: b.x, z1: b.z, minX, maxX, minZ, maxZ });
+        }
+      }
+
+      const roadBks = [newBucket(), newBucket(), newBucket(), newBucket()];
+      const sidewalkBk = newBucket();
+      const railBk = newBucket();
+      const pierBk = newBucket();
+      const lampPoleBk = newBucket();
+      const lampBulbBk = newBucket();
+
+      const slotBks = {};
+      BLDG_SLOTS.forEach(s => { slotBks[s] = newBucket(); });
+      const wtsWallBk = newBucket(), wtsRoofBk = newBucket();
+      const overpassWallBk = newBucket(), overpassRoofBk = newBucket();
+      const roofBk = newBucket(), villageRoofBk = newBucket(), underBk = newBucket();
+
+      // 2. 生成貼合真實山坡與跨海橋面嘅 3D 馬路＋行人路＋大橋護欄橋墩＋香港街燈！
+      for (const r of data.roads) {
+        const tier = Math.max(0, Math.min(4, r.t ?? 2));
+        if (state.hideMinorRoads && tier >= 4) continue; // Cut 走雜亂小巷
+        const hw = ROAD_WIDTHS[tier] * 0.5;
+        const yOff = ROAD_OFF_Y[tier];
+        const bk = roadBks[tier === 0 ? 0 : (tier <= 3 ? 1 : 2)];
+        const pts = r.p;
+        let lampAccum = 0, pierAccum = 0;
+
+        for (let i = 0; i < pts.length - 2; i += 2) {
+          const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3];
+          const segLen = Math.hypot(bx - ax, bz - az);
+          if (segLen < 0.8) continue;
+
+          // 超過 18 米嘅直路自動細分，完美貼實長亨半山與跨海橋弧度！
+          const steps = Math.max(1, Math.ceil(segLen / 18));
+          const fx = (bx - ax) / segLen, fz = (bz - az) / segLen;
+          const rx = -fz, rz = fx;
+
+          for (let s = 0; s < steps; s++) {
+            const t0 = s / steps, t1 = (s + 1) / steps;
+            const x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0;
+            const x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
+            const len = segLen / steps;
+            const y0 = getDriveSurfaceY(x0, z0) + yOff;
+            const y1 = getDriveSurfaceY(x1, z1) + yOff;
+            const overSea = getSeaMask((x0 + x1) * 0.5, (z0 + z1) * 0.5) > 0.25;
+            const isBridge = (r.b === 1) || overSea;
+
+            const l0x = x0 - rx * hw, l0z = z0 - rz * hw;
+            const r0x = x0 + rx * hw, r0z = z0 + rz * hw;
+            const l1x = x1 - rx * hw, l1z = z1 - rz * hw;
+            const r1x = x1 + rx * hw, r1z = z1 + rz * hw;
+            const vLen = len / 12;
+
+            pushTri(bk, l0x,y0,l0z, 0,0, r0x,y0,r0z, 1,0, l1x,y1,l1z, 0,vLen, 0,1,0);
+            pushTri(bk, r0x,y0,r0z, 1,0, r1x,y1,r1z, 1,vLen, l1x,y1,l1z, 0,vLen, 0,1,0);
+
+            if (!isBridge && tier <= 3) {
+              const shw = hw + 2.4;
+              const sy0 = y0 - 0.14, sy1 = y1 - 0.14;
+              const sl0x = x0 - rx * shw, sl0z = z0 - rz * shw;
+              const sr0x = x0 + rx * shw, sr0z = z0 + rz * shw;
+              const sl1x = x1 - rx * shw, sl1z = z1 - rz * shw;
+              const sr1x = x1 + rx * shw, sr1z = z1 + rz * shw;
+              pushTri(sidewalkBk, sl0x,sy0,sl0z, 0,0, sr0x,sy0,sr0z, 2,0, sl1x,sy1,sl1z, 0,len/5, 0,1,0);
+              pushTri(sidewalkBk, sr0x,sy0,sr0z, 2,0, sr1x,sy1,sr1z, 2,len/5, sl1x,sy1,sl1z, 0,len/5, 0,1,0);
+            }
+
+            if (isBridge) {
+              const rh = 1.25, deckD = 1.6;
+              pushQuad(railBk, l0x,y0,l0z, l1x,y1,l1z, l1x,y1+rh,l1z, l0x,y0+rh,l0z, rx,0,rz);
+              pushQuad(railBk, r0x,y0,r0z, r0x,y0+rh,r0z, r1x,y1+rh,r1z, r1x,y1,r1z, -rx,0,-rz);
+              // 橋身側面石屎厚度
+              pushQuad(pierBk, l0x,y0-deckD,l0z, l1x,y1-deckD,l1z, l1x,y1,l1z, l0x,y0,l0z, -rx,0,-rz);
+              pushQuad(pierBk, r0x,y0,r0z, r1x,y1,r1z, r1x,y1-deckD,r1z, r0x,y0-deckD,r0z, rx,0,rz);
+              // 跨海橋墩插落海面！
+              if (overSea) {
+                pierAccum += len;
+                if (pierAccum >= 52) {
+                  pierAccum = 0;
+                  const px = (x0 + x1) * 0.5, pz = (z0 + z1) * 0.5, py = (y0 + y1) * 0.5 - deckD;
+                  const pw = 1.6;
+                  pushQuad(pierBk, px-pw,-4,pz-pw, px+pw,-4,pz-pw, px+pw,py,pz-pw, px-pw,py,pz-pw, 0,0,-1);
+                  pushQuad(pierBk, px-pw,-4,pz+pw, px-pw,py,pz+pw, px+pw,py,pz+pw, px+pw,-4,pz+pw, 0,0,1);
+                  pushQuad(pierBk, px-pw,-4,pz-pw, px-pw,py,pz-pw, px-pw,py,pz+pw, px-pw,-4,pz+pw, -1,0,0);
+                  pushQuad(pierBk, px+pw,-4,pz-pw, px+pw,-4,pz+pw, px+pw,py,pz+pw, px+pw,py,pz-pw, 1,0,0);
+                }
+              }
+            }
+
+            if (tier <= 2) {
+              lampAccum += len;
+              if (lampAccum >= 48) {
+                lampAccum = 0;
+                const mx = (x0 + x1) * 0.5 - rx * (hw + 0.85);
+                const mz = (z0 + z1) * 0.5 - rz * (hw + 0.85);
+                const my = (y0 + y1) * 0.5;
+                const pw = 0.11, lh = 7.2;
+                pushQuad(lampPoleBk, mx-pw,my,mz, mx+pw,my,mz, mx+pw,my+lh,mz, mx-pw,my+lh,mz, 0,0,1);
+                pushQuad(lampPoleBk, mx,my,mz-pw, mx,my,mz+pw, mx,my+lh,mz+pw, mx,my+lh,mz-pw, 1,0,0);
+                const ax = mx + rx * 2.0, az = mz + rz * 2.0;
+                pushQuad(lampPoleBk, mx,my+lh-0.12,mz, ax,my+lh-0.12,az, ax,my+lh+0.04,az, mx,my+lh+0.04,mz, 0,1,0);
+                const bx0 = ax - fx * 0.35, bz0 = az - fz * 0.35, bx1 = ax + fx * 0.35, bz1 = az + fz * 0.35;
+                pushQuad(lampBulbBk, bx0-rx*0.2,my+lh-0.14,bz0-rz*0.2, bx1-rx*0.2,my+lh-0.14,bz1-rz*0.2, bx1+rx*0.2,my+lh-0.14,bz1+rz*0.2, bx0+rx*0.2,my+lh-0.14,bz0+rz*0.2, 0,-1,0);
+              }
+            }
+          }
+        }
+      }
+
+      // 3. 生成 8 區香港屋邨＋三層村屋＋腰斬地舖＋3D 有蓋行人天橋！
+      for (const b of data.buildings) {
+        const pts = b.p;
+        const nPts = Math.floor(pts.length / 2);
+        if (nPts < 3) continue;
+
+        const polyXZ = [], contour = [];
+        let bMinX = 1e9, bMaxX = -1e9, bMinZ = 1e9, bMaxZ = -1e9;
+        let minGY = 1e9, maxGY = -1e9, sumX = 0, sumZ = 0;
+
+        for (let i = 0; i < nPts; i++) {
+          const px = pts[i * 2], pz = pts[i * 2 + 1];
+          if (i === nPts - 1 && Math.hypot(px - pts[0], pz - pts[1]) < 0.2) continue;
+          polyXZ.push([px, pz]);
+          contour.push(new THREE.Vector2(px, -pz));
+          sumX += px; sumZ += pz;
+          if (px < bMinX) bMinX = px; if (px > bMaxX) bMaxX = px;
+          if (pz < bMinZ) bMinZ = pz; if (pz > bMaxZ) bMaxZ = pz;
+          const gy = getTerrainY(px, pz);
+          if (gy < minGY) minGY = gy; if (gy > maxGY) maxGY = gy;
+        }
+        if (contour.length < 3) continue;
+
+        const bCx = sumX / contour.length, bCz = sumZ / contour.length;
+        if (getSeaMask(bCx, bCz) > 0.55) continue; // 避免海面雜物
+        const bw = bMaxX - bMinX, bd = bMaxZ - bMinZ;
+        const approxArea = bw * bd * 0.72;
+        const rawH = b.h || 24;
+
+        // 免費每棟樓獨立微調色溫（破除複製人感，零額外 Draw Call！）
+        const hash = Math.abs(Math.sin(bCx * 0.13 + bCz * 0.29) * 43758.5453) % 1;
+        const shade = 0.88 + hash * 0.16;
+        const tintR = Math.min(1.06, shade * (0.97 + (hash * 7 % 1) * 0.06));
+        const tintG = Math.min(1.04, shade);
+        const tintB = Math.min(1.06, shade * (1.03 - (hash * 13 % 1) * 0.06));
+
+        const hitsRoad = (b.o === 1) || (b.m && b.m >= 3.5) ||
+                         buildingHitsAnyRoad(polyXZ, bMinX, bMaxX, bMinZ, bMaxZ, collisionSegs);
+
+        if (hitsRoad) {
+          // 撞到馬路：自動升空變「香港 3D 有蓋行人天橋」（6.4m 淨空＋深綠波浪瓦頂！）
+          const roadRefY = getDriveSurfaceY(bCx, bCz);
+          const baseY = roadRefY + Math.max(b.m || 0, 6.4);
+          const minDim = Math.min(bw, bd);
+          const isSlim = (b.o === 1) || minDim < 18 || (Math.max(bw, bd) / Math.max(1, minDim) > 2.4);
+          const topY = isSlim ? (baseY + 3.4) : Math.max(baseY + 10, maxGY + rawH);
+          const wallBk = isSlim ? overpassWallBk : slotBks[classifyHkBuilding(bCx, bCz, rawH, approxArea, b.s) === 'wongtaisin' ? 'residential' : classifyHkBuilding(bCx, bCz, rawH, approxArea, b.s)];
+
+          for (let i = 0; i < contour.length; i++) {
+            const a = contour[i], c = contour[(i + 1) % contour.length];
+            const x0 = a.x, z0 = -a.y, x1 = c.x, z1 = -c.y;
+            const eLen = Math.hypot(x1 - x0, z1 - z0);
+            if (eLen < 0.4) continue;
+            const nx = (z1 - z0) / eLen, nz = -(x1 - x0) / eLen;
+            const uS = isSlim ? Math.max(0.5, eLen / 9) : Math.max(0.4, eLen / 16);
+            const vS = isSlim ? 1.0 : Math.max(0.5, (topY - baseY) / 32);
+            pushTri(wallBk, x0,baseY,z0, 0,0, x1,baseY,z1, uS,0, x1,topY,z1, uS,vS, nx,0,nz, tintR,tintG,tintB);
+            pushTri(wallBk, x0,baseY,z0, 0,0, x1,topY,z1, uS,vS, x0,topY,z0, 0,vS, nx,0,nz, tintR,tintG,tintB);
+          }
+          try {
+            const tris = THREE.ShapeUtils.triangulateShape(contour, []);
+            const rBk = isSlim ? overpassRoofBk : roofBk;
+            for (const tri of tris) {
+              const p0 = contour[tri[0]], p1 = contour[tri[1]], p2 = contour[tri[2]];
+              pushTri(rBk, p0.x,topY,-p0.y, 0,0, p1.x,topY,-p1.y, 1,0, p2.x,topY,-p2.y, 0.5,1, 0,1,0);
+              pushTri(underBk, p0.x,baseY,-p0.y, 0,0, p2.x,baseY,-p2.y, 0.5,1, p1.x,baseY,-p1.y, 1,0, 0,-1,0);
+            }
+          } catch (_) {}
+          continue;
+        }
+
+        // 一般建築：依山勢向下插深地基防懸空！
+        const kind = classifyHkBuilding(bCx, bCz, rawH, approxArea, b.s);
+        const baseY = minGY - 4.0;
+        const topY = maxGY + rawH;
+        const splitPodium = (rawH >= 18) && (kind !== 'village') && (kind !== 'mall') && (kind !== 'wongtaisin');
+        const splitY = maxGY + 6.5;
+
+        const wallBk = (kind === 'wongtaisin') ? wtsWallBk : slotBks[kind];
+        const uDiv = (kind === 'village') ? 10 : 16;
+        const vDiv = (kind === 'village') ? 10 : (kind === 'mall' ? 18 : 30);
+
+        for (let i = 0; i < contour.length; i++) {
+          const a = contour[i], c = contour[(i + 1) % contour.length];
+          const x0 = a.x, z0 = -a.y, x1 = c.x, z1 = -c.y;
+          const eLen = Math.hypot(x1 - x0, z1 - z0);
+          if (eLen < 0.4) continue;
+          const nx = (z1 - z0) / eLen, nz = -(x1 - x0) / eLen;
+
+          if (splitPodium) {
+            // 下段 0–6.5m：獨立香港地舖／商場裙樓
+            const puS = Math.max(0.5, eLen / 12);
+            pushTri(slotBks.podium, x0,baseY,z0, 0,0, x1,baseY,z1, puS,0, x1,splitY,z1, puS,1, nx,0,nz, tintR,tintG,tintB);
+            pushTri(slotBks.podium, x0,baseY,z0, 0,0, x1,splitY,z1, puS,1, x0,splitY,z0, 0,1, nx,0,nz, tintR,tintG,tintB);
+            // 上段塔樓：對應屋邨／工廈／商廈
+            const uS = Math.max(0.4, eLen / uDiv);
+            const vS = Math.max(0.5, (topY - splitY) / vDiv);
+            pushTri(wallBk, x0,splitY,z0, 0,0, x1,splitY,z1, uS,0, x1,topY,z1, uS,vS, nx,0,nz, tintR,tintG,tintB);
+            pushTri(wallBk, x0,splitY,z0, 0,0, x1,topY,z1, uS,vS, x0,topY,z0, 0,vS, nx,0,nz, tintR,tintG,tintB);
+          } else {
+            const uS = Math.max(0.4, eLen / uDiv);
+            const vS = Math.max(0.5, (topY - baseY) / vDiv);
+            pushTri(wallBk, x0,baseY,z0, 0,0, x1,baseY,z1, uS,0, x1,topY,z1, uS,vS, nx,0,nz, tintR,tintG,tintB);
+            pushTri(wallBk, x0,baseY,z0, 0,0, x1,topY,z1, uS,vS, x0,topY,z0, 0,vS, nx,0,nz, tintR,tintG,tintB);
+          }
+        }
+
+        try {
+          const tris = THREE.ShapeUtils.triangulateShape(contour, []);
+          const rBk = (kind === 'wongtaisin') ? wtsRoofBk : (kind === 'village' ? villageRoofBk : roofBk);
+          for (const tri of tris) {
+            const p0 = contour[tri[0]], p1 = contour[tri[1]], p2 = contour[tri[2]];
+            pushTri(rBk, p0.x,topY,-p0.y, 0,0, p1.x,topY,-p1.y, 1,0, p2.x,topY,-p2.y, 0.5,1, 0,1,0);
+          }
+        } catch (_) {}
+      }
+
+      roadBks.forEach((bk, idx) => { const m = createMergedMesh(bk, roadMats[idx]); if (m) group.add(m); });
+      const swM = createMergedMesh(sidewalkBk, sidewalkMat); if (swM) group.add(swM);
+      const rlM = createMergedMesh(railBk, bridgeRailMat); if (rlM) group.add(rlM);
+      const prM = createMergedMesh(pierBk, bridgePierMat); if (prM) group.add(prM);
+      const lpM = createMergedMesh(lampPoleBk, lampPoleMat); if (lpM) group.add(lpM);
+      const lbM = createMergedMesh(lampBulbBk, lampBulbMat); if (lbM) group.add(lbM);
+
+      BLDG_SLOTS.forEach(s => { const m = createMergedMesh(slotBks[s], slotMats[s], true); if (m) group.add(m); });
+      const wwM = createMergedMesh(wtsWallBk, wtsWallMat); if (wwM) group.add(wwM);
+      const wrM = createMergedMesh(wtsRoofBk, wtsRoofMat); if (wrM) group.add(wrM);
+      const owM = createMergedMesh(overpassWallBk, overpassWallMat); if (owM) group.add(owM);
+      const orM = createMergedMesh(overpassRoofBk, overpassRoofMat); if (orM) group.add(orM);
+      const rfM = createMergedMesh(roofBk, roofMat); if (rfM) group.add(rfM);
+      const vrM = createMergedMesh(villageRoofBk, villageRoofMat); if (vrM) group.add(vrM);
+      const unM = createMergedMesh(underBk, undersideMat); if (unM) group.add(unM);
+
+      return group;
+    }
+
+    function rebuildAllVisibleCells() {
+      for (const [key, old] of activeCellMeshes.entries()) {
+        scene.remove(old);
+        old.traverse(obj => { if (obj.geometry) obj.geometry.dispose(); });
+      }
+      activeCellMeshes.clear();
+      refreshVisibleCells(state.x, state.z);
+    }
+
+    function rebuildCellIfVisible(key) {
+      if (activeCellMeshes.has(key)) {
+        const old = activeCellMeshes.get(key);
+        scene.remove(old);
+        old.traverse(obj => { if (obj.geometry) obj.geometry.dispose(); });
+        activeCellMeshes.delete(key);
+      }
+    }
+
+    function isCellHollow(key) {
+      const d = worldStore.get(key);
+      return !d || d.roads.length === 0;
+    }
+
+    function refreshVisibleCells(busX, busZ) {
+      const cx = Math.floor(busX / CELL_SIZE), cz = Math.floor(busZ / CELL_SIZE);
+      const wanted = new Set();
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) wanted.add(`${cx + dx}_${cz + dz}`);
+      }
+      for (const [key, grp] of activeCellMeshes.entries()) {
+        if (!wanted.has(key)) {
+          scene.remove(grp);
+          grp.traverse(obj => { if (obj.geometry) obj.geometry.dispose(); });
+          activeCellMeshes.delete(key);
+        }
+      }
+      for (const key of wanted) {
+        if (!activeCellMeshes.has(key) && worldStore.has(key)) {
+          const grp = buildCellGroup(key);
+          if (grp) { scene.add(grp); activeCellMeshes.set(key, grp); }
+        }
+      }
+      // 空洞自動補救（如青富苑/青衣南橋漏抽時即場上網救場！）
+      if (!liveFetchBusy && !isPacking && performance.now() - lastLiveFetchTime > 2600) {
+        const curKey = `${cx}_${cz}`;
+        const ax = Math.floor((busX + Math.sin(state.heading) * 340) / CELL_SIZE);
+        const az = Math.floor((busZ - Math.cos(state.heading) * 340) / CELL_SIZE);
+        const aheadKey = `${ax}_${az}`;
+        if (isCellHollow(curKey) && !fetchedLiveCells.has(curKey)) fetchLiveOsmCell(cx, cz);
+        else if (isCellHollow(aheadKey) && !fetchedLiveCells.has(aheadKey)) fetchLiveOsmCell(ax, az);
+      }
+    }
+
+    // ===== 3D 街道靈魂：真・識轉燈香港紅綠燈 ＋ 綠底龍門架 ＋ 長亨總站大門！=====
+    const routeFurnitureGroup = new THREE.Group();
+    scene.add(routeFurnitureGroup);
+
+    const tlMats = {
+      redA:   new THREE.MeshBasicMaterial({ color: 0x330000 }),
+      amberA: new THREE.MeshBasicMaterial({ color: 0x332200 }),
+      greenA: new THREE.MeshBasicMaterial({ color: 0x22ff55 }),
+      redB:   new THREE.MeshBasicMaterial({ color: 0xff2222 }),
+      amberB: new THREE.MeshBasicMaterial({ color: 0x332200 }),
+      greenB: new THREE.MeshBasicMaterial({ color: 0x003311 })
+    };
+
+    function updateHongKongTrafficLights(nowSec) {
+      // 香港標準紅綠燈循環（24 秒一輪）：綠(11s) -> 黃(2.5s) -> 紅(9s) -> 紅黃預備(1.5s)
+      function evalPhase(t) {
+        const c = t % 24;
+        if (c < 11.0) return { r: 0x350808, a: 0x352500, g: 0x22ff55 };
+        if (c < 13.5) return { r: 0x350808, a: 0xffbb00, g: 0x083515 };
+        if (c < 22.5) return { r: 0xff2222, a: 0x352500, g: 0x083515 };
+        return { r: 0xff2222, a: 0xffbb00, g: 0x083515 };
+      }
+      const pA = evalPhase(nowSec);
+      const pB = evalPhase(nowSec + 12.0);
+      tlMats.redA.color.setHex(pA.r);   tlMats.amberA.color.setHex(pA.a); tlMats.greenA.color.setHex(pA.g);
+      tlMats.redB.color.setHex(pB.r);   tlMats.amberB.color.setHex(pB.a); tlMats.greenB.color.setHex(pB.g);
+    }
+
+    function createGantrySignTex(line1, line2, bgHex = '#006837') {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 160;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bgHex; ctx.fillRect(0, 0, 512, 160);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 8; ctx.strokeRect(8, 8, 496, 144);
+      ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = 'bold 46px sans-serif'; ctx.fillText(line1, 256, 56);
+      ctx.font = 'bold 28px sans-serif'; ctx.fillStyle = '#fef08a'; ctx.fillText(line2, 256, 114);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function buildRouteFurniture(routeNo, lineXZ) {
+      while (routeFurnitureGroup.children.length) {
+        const ch = routeFurnitureGroup.children.pop();
+        ch.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+      }
+      if (!lineXZ || lineXZ.length < 2) return;
+
+      // 1. 貼合 3D 山坡嘅 42C 紅線 / X42C 藍線導引帶
+      const bk = newBucket();
+      const hw = 0.55;
+      let totalD = 0, lastTlD = 120;
+      const tlBlack = new THREE.MeshStandardMaterial({ color: 0x181c24, roughness: 0.5 });
+      const tlWhite = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 });
+      const metalGantry = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.55, roughness: 0.4 });
+      let tlIndex = 0;
+
+      for (let i = 0; i < lineXZ.length - 1; i++) {
+        const a = lineXZ[i], b = lineXZ[i + 1];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.8) continue;
+        const fx = dx / len, fz = dz / len, rx = -fz, rz = fx;
+        const steps = Math.max(1, Math.ceil(len / 16));
+        for (let s = 0; s < steps; s++) {
+          const t0 = s / steps, t1 = (s + 1) / steps;
+          const x0 = a.x + dx * t0, z0 = a.z + dz * t0;
+          const x1 = a.x + dx * t1, z1 = a.z + dz * t1;
+          const y0 = getDriveSurfaceY(x0, z0) + 0.28;
+          const y1 = getDriveSurfaceY(x1, z1) + 0.28;
+          pushTri(bk, x0-rx*hw,y0,z0-rz*hw, 0,0, x0+rx*hw,y0,z0+rz*hw, 1,0, x1-rx*hw,y1,z1-rz*hw, 0,1, 0,1,0);
+          pushTri(bk, x0+rx*hw,y0,z0+rz*hw, 1,0, x1+rx*hw,y1,z1+rz*hw, 1,1, x1-rx*hw,y1,z1-rz*hw, 0,1, 0,1,0);
+        }
+
+        // 2. 沿途市區路面擺放正宗香港黑白間條 3D 紅綠燈（跳過跨海大橋段）
+        totalD += len;
+        const mx = (a.x + b.x) * 0.5, mz = (a.z + b.z) * 0.5;
+        if (totalD - lastTlD >= 320 && getSeaMask(mx, mz) < 0.1) {
+          lastTlD = totalD;
+          const tlGroup = new THREE.Group();
+          const hdg = Math.atan2(fx, -fz);
+          const py = getDriveSurfaceY(mx - rx * 5.2, mz - rz * 5.2);
+          tlGroup.position.set(mx - rx * 5.2, py, mz - rz * 5.2);
+          tlGroup.rotation.y = -hdg;
+
+          // 黑白間條香港燈柱
+          for (let seg = 0; seg < 6; seg++) {
+            const p = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.62, 8), seg % 2 === 0 ? tlBlack : tlWhite);
+            p.position.y = 0.31 + seg * 0.62; tlGroup.add(p);
+          }
+          // 燈箱與三色發光 LED（向住行車方向！）
+          const box = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.35, 0.34), tlBlack);
+          box.position.set(0, 4.1, 0); tlGroup.add(box);
+          const isA = (tlIndex++ % 2) === 0;
+          const bGeo = new THREE.CircleGeometry(0.14, 10);
+          const rM = new THREE.Mesh(bGeo, isA ? tlMats.redA : tlMats.redB);   rM.position.set(0, 4.48, 0.18); tlGroup.add(rM);
+          const aM = new THREE.Mesh(bGeo, isA ? tlMats.amberA : tlMats.amberB); aM.position.set(0, 4.10, 0.18); tlGroup.add(aM);
+          const gM = new THREE.Mesh(bGeo, isA ? tlMats.greenA : tlMats.greenB); gM.position.set(0, 3.72, 0.18); tlGroup.add(gM);
+          routeFurnitureGroup.add(tlGroup);
+        }
+      }
+
+      const guideMesh = createMergedMesh(
+        bk,
+        new THREE.MeshBasicMaterial({ color: ROUTE_META[routeNo].color, transparent: true, opacity: 0.62, side: THREE.DoubleSide })
+      );
+      if (guideMesh) routeFurnitureGroup.add(guideMesh);
+
+      // 3. 長亨巴士總站專屬 3D 門樓地標（企正青衣半山起點！）
+      if (state.stops.length > 0) {
+        const s0 = state.stops[0];
+        const term = new THREE.Group();
+        const ty = getDriveSurfaceY(s0.roadX, s0.roadZ);
+        term.position.set(s0.roadX, ty, s0.roadZ);
+        term.rotation.y = -s0.roadHeading;
+        const pL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 6.2, 0.4), metalGantry); pL.position.set(-6.0, 3.1, -6); term.add(pL);
+        const pR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 6.2, 0.4), metalGantry); pR.position.set( 6.0, 3.1, -6); term.add(pR);
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.5, 0.5), metalGantry); beam.position.set(0, 6.1, -6); term.add(beam);
+        const signTex = createGantrySignTex('長亨巴士總站', 'CHEUNG HANG BUS TERMINUS', '#b91c1c');
+        const sign = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.85, 0.25), new THREE.MeshBasicMaterial({ map: signTex }));
+        sign.position.set(0, 6.4, -6); term.add(sign);
+        routeFurnitureGroup.add(term);
+      }
+
+      // 4. 香港綠底白字高速公路龍門架（按路線配對真實香港幹道！）
+      const gantries = routeNo === '42C'
+        ? [
+            { x: 160,  z: 420,  t1: '↑ 長康 / 青衣北',   t2: 'CHEUNG HONG / TSING YI N' },
+            { x: 960,  z: -620, t1: '↑ 青荃橋 / 荃灣',   t2: 'TSING TSUEN BR / TSUEN WAN' },
+            { x: 6600, z: 1400, t1: '↑ 龍翔道 / 黃大仙', t2: 'LUNG CHEUNG RD / WONG TAI SIN' },
+            { x: 11800,z: 3600, t1: '↑ 觀塘道 / 藍田站', t2: 'KWUN TONG RD / LAM TIN STN' }
+          ]
+        : [
+            { x: 160,  z: 420,  t1: '↑ 青康路 / 青富苑', t2: 'TSING HONG RD / TSING FU' },
+            { x: 980,  z: 1420, t1: '↑ 青衣南橋 / 葵涌', t2: 'TSING YI SOUTH BR / KWAI CHUNG' },
+            { x: 6600, z: 1400, t1: '↑ 龍翔道 / 黃大仙', t2: 'LUNG CHEUNG RD / WONG TAI SIN' },
+            { x: 12600,z: 4500, t1: '↑ 觀塘 / 油塘特快', t2: 'KWUN TONG / YAU TONG EXP' }
+          ];
+
+      for (const gDef of gantries) {
+        let bestI = 0, bestD = 1e9;
+        for (let i = 0; i < lineXZ.length - 1; i++) {
+          const d = Math.hypot(lineXZ[i].x - gDef.x, lineXZ[i].z - gDef.z);
+          if (d < bestD) { bestD = d; bestI = i; }
+        }
+        if (bestD > 900) continue;
+        const p = lineXZ[bestI], p2 = lineXZ[Math.min(bestI + 2, lineXZ.length - 1)];
+        const hdg = Math.atan2(p2.x - p.x, -(p2.z - p.z));
+        const gObj = new THREE.Group();
+        gObj.position.set(p.x, getDriveSurfaceY(p.x, p.z), p.z);
+        gObj.rotation.y = -hdg;
+        [-7.0, 7.0].forEach(ox => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.42, 7.6, 0.42), metalGantry);
+          post.position.set(ox, 3.8, 0); gObj.add(post);
+        });
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.45, 0.45), metalGantry);
+        bar.position.set(0, 7.3, 0); gObj.add(bar);
+        const board = new THREE.Mesh(
+          new THREE.BoxGeometry(10.8, 2.2, 0.22),
+          new THREE.MeshBasicMaterial({ map: createGantrySignTex(gDef.t1, gDef.t2, '#006837') })
+        );
+        board.position.set(0, 7.4, 0); gObj.add(board);
+        routeFurnitureGroup.add(gObj);
+      }
+    }
+
+    // ===== 目標巴士站：左線黃色泊車格 ＋ 立體紅色九巴候車亭 ＋ 旋轉光柱 =====
+    const stopBeaconGroup = new THREE.Group();
+    const beaconCyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.4, 2.2, 46, 16, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false })
+    );
+    beaconCyl.position.y = 23; stopBeaconGroup.add(beaconCyl);
+
+    const yellowBay = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 14.2),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+    );
+    yellowBay.rotation.x = -Math.PI / 2; yellowBay.position.y = 0.30; stopBeaconGroup.add(yellowBay);
+
+    const shRed = new THREE.MeshStandardMaterial({ color: 0xd61c2a, roughness: 0.4 });
+    const shDark = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.4 });
+    const shRoof = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.24, 6.4), shRed);
+    shRoof.position.set(-3.4, 3.1, 0); stopBeaconGroup.add(shRoof);
+    [-2.6, 2.6].forEach(z => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.0, 0.16), shDark);
+      p.position.set(-4.0, 1.5, z); stopBeaconGroup.add(p);
+    });
+    scene.add(stopBeaconGroup);
+
+    // ===== 12.8 米精細紅巴 ＋ 全闊右軚司機艙（繼續自動支援 bus.glb！）=====
+    const busRoot = new THREE.Group();
+    busRoot.rotation.order = 'YXZ';
+    scene.add(busRoot);
+
+    const exteriorHolder = new THREE.Group();
+    busRoot.add(exteriorHolder);
+
+    let ledCanvas, ledCtx, ledTex, brakeLightMat, leftBlinkMat, rightBlinkMat;
+    let frontWheelPivots = [], allWheelMeshes = [], doorFrontL, doorMidL;
+    let steeringWheelMesh, dashCtx, dashTex, headlightL, headlightR;
+
+    function updateBusLed(routeNo) {
+      if (!ledCanvas) {
+        ledCanvas = document.createElement('canvas'); ledCanvas.width = 512; ledCanvas.height = 128;
+        ledCtx = ledCanvas.getContext('2d');
+        ledTex = new THREE.CanvasTexture(ledCanvas); ledTex.colorSpace = THREE.SRGBColorSpace;
+      }
+      const m = ROUTE_META[routeNo];
+      ledCtx.fillStyle = '#07080a'; ledCtx.fillRect(0, 0, 512, 128);
+      ledCtx.fillStyle = '#ffae00'; ledCtx.font = 'bold 72px sans-serif'; ledCtx.textBaseline = 'middle';
+      ledCtx.fillText(routeNo, 14, 66);
+      ledCtx.font = 'bold 46px sans-serif'; ledCtx.fillText(m.dest, 212, 46);
+      ledCtx.font = 'bold 23px sans-serif'; ledCtx.fillStyle = '#fde047'; ledCtx.fillText(m.en, 212, 96);
+      ledTex.needsUpdate = true;
+      return ledTex;
+    }
+
+    function createHkPlateTex(plateText, isRear) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = isRear ? '#facc15' : '#ffffff'; ctx.fillRect(0, 0, 256, 64);
+      ctx.strokeStyle = '#111827'; ctx.lineWidth = 6; ctx.strokeRect(3, 3, 250, 58);
+      ctx.fillStyle = '#111827'; ctx.font = 'bold 42px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(plateText, 128, 35);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function buildDetailedKmbBus() {
+      const g = new THREE.Group();
+      const L = 12.8, W = 2.55, H = 4.38;
+      const kmbRed = new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.34, metalness: 0.25 });
+      const silver = new THREE.MeshStandardMaterial({ color: 0xd8dee6, roughness: 0.38, metalness: 0.45 });
+      const darkTrim = new THREE.MeshStandardMaterial({ color: 0x1e222b, roughness: 0.65 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.78, transparent: true, opacity: 0.68 });
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x16181d, roughness: 0.9 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.75, roughness: 0.25 });
+      brakeLightMat = new THREE.MeshBasicMaterial({ color: 0x880000 });
+      leftBlinkMat = new THREE.MeshBasicMaterial({ color: 0x553300 });
+      rightBlinkMat = new THREE.MeshBasicMaterial({ color: 0x553300 });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(W, 3.65, L), kmbRed); body.position.y = 0.55 + 3.65 / 2; g.add(body);
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(W + 0.02, 0.48, L - 0.06), darkTrim); skirt.position.y = 0.56; g.add(skirt);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(W + 0.04, 0.1, L + 0.02), silver); stripe.position.y = 2.26; g.add(stripe);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(W - 0.08, 0.18, L - 0.22), silver); roof.position.y = H - 0.08; g.add(roof);
+      const ac = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.26, 6.2), silver); ac.position.set(0, H + 0.11, -0.3); g.add(ac);
+
+      const upWin = new THREE.Mesh(new THREE.BoxGeometry(W + 0.04, 1.08, L - 0.65), glassMat); upWin.position.y = 3.36; g.add(upWin);
+      const lowWin = new THREE.Mesh(new THREE.BoxGeometry(W + 0.04, 0.98, L - 1.2), glassMat); lowWin.position.y = 1.68; g.add(lowWin);
+
+      // 精細香港九巴車尾（後車窗、散熱網、黃底車牌、指揮燈、高位煞車燈）
+      const rearUpWin = new THREE.Mesh(new THREE.PlaneGeometry(2.15, 0.92), glassMat); rearUpWin.position.set(0, 3.45, L / 2 + 0.02); g.add(rearUpWin);
+      const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(W + 0.04, 0.26, 0.12), silver); rearBumper.position.set(0, 0.54, L / 2 + 0.04); g.add(rearBumper);
+      const enginePanel = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.72, 0.06), darkTrim); enginePanel.position.set(0, 1.48, L / 2 + 0.02); g.add(enginePanel);
+      for (let vy = 1.22; vy <= 1.74; vy += 0.13) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.04, 0.08), silver); slat.position.set(0, vy, L / 2 + 0.03); g.add(slat);
+      }
+      const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.18), new THREE.MeshBasicMaterial({ map: createHkPlateTex('UX 4210', true) }));
+      rearPlate.position.set(0, 0.92, L / 2 + 0.04); g.add(rearPlate);
+      const frontPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.18), new THREE.MeshBasicMaterial({ map: createHkPlateTex('UX 4210', false) }));
+      frontPlate.position.set(0, 0.56, -L / 2 - 0.04); frontPlate.rotation.y = Math.PI; g.add(frontPlate);
+
+      const revMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+      [-1.08, 1.08].forEach((x, idx) => {
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.92, 0.07), darkTrim); housing.position.set(x, 1.22, L / 2 + 0.02); g.add(housing);
+        const bl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.09), brakeLightMat); bl.position.set(x, 1.44, L / 2 + 0.03); g.add(bl);
+        const ind = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.09), idx === 0 ? leftBlinkMat : rightBlinkMat); ind.position.set(x, 1.12, L / 2 + 0.03); g.add(ind);
+        const rev = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.09), revMat); rev.position.set(x, 0.88, L / 2 + 0.03); g.add(rev);
+      });
+      const hiBrake = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, 0.06), brakeLightMat); hiBrake.position.set(0, 4.08, L / 2 + 0.03); g.add(hiBrake);
+
+      const doorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3 });
+      doorFrontL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.85, 1.12), doorMat); doorFrontL.position.set(-W / 2 - 0.02, 1.42, -5.15); g.add(doorFrontL);
+      doorMidL   = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.85, 1.25), doorMat); doorMidL.position.set(-W / 2 - 0.02, 1.42, -1.55); g.add(doorMidL);
+
+      const ledMat = new THREE.MeshBasicMaterial({ map: updateBusLed(state.route) });
+      const frontLed = new THREE.Mesh(new THREE.PlaneGeometry(1.92, 0.44), ledMat); frontLed.position.set(0, 2.54, -L / 2 - 0.03); frontLed.rotation.y = Math.PI; g.add(frontLed);
+      const rearLed  = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.38), ledMat); rearLed.position.set(0, 2.66, L / 2 + 0.03); g.add(rearLed);
+
+      const mL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.44, 0.2), darkTrim); mL.position.set(-W / 2 - 0.38, 1.92, -L / 2 - 0.2); g.add(mL);
+      const mR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.44, 0.2), darkTrim); mR.position.set(W / 2 + 0.28, 1.92, -L / 2 - 0.08); g.add(mR);
+      const hlMat = new THREE.MeshBasicMaterial({ color: 0xfff8d6 });
+      [-0.95, 0.95].forEach(x => { const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.08), hlMat); hl.position.set(x, 0.78, -L / 2 - 0.03); g.add(hl); });
+
+      headlightL = new THREE.SpotLight(0xfff5d6, 0, 85, Math.PI / 5, 0.45, 1.1);
+      headlightL.position.set(-0.9, 0.9, -L / 2 - 0.1); headlightL.target.position.set(-1.5, 0, -L / 2 - 35); g.add(headlightL); g.add(headlightL.target);
+      headlightR = new THREE.SpotLight(0xfff5d6, 0, 85, Math.PI / 5, 0.45, 1.1);
+      headlightR.position.set(0.9, 0.9, -L / 2 - 0.1); headlightR.target.position.set(1.5, 0, -L / 2 - 35); g.add(headlightR); g.add(headlightR.target);
+
+      const tireGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.34, 16); tireGeo.rotateZ(Math.PI / 2);
+      const rimGeo  = new THREE.CylinderGeometry(0.28, 0.28, 0.36, 12); rimGeo.rotateZ(Math.PI / 2);
+      [-3.85, 2.75, 4.35].forEach((z, idx) => {
+        [-W / 2 + 0.12, W / 2 - 0.12].forEach(x => {
+          const piv = new THREE.Group(); piv.position.set(x, 0.5, z);
+          const wh = new THREE.Group(); wh.add(new THREE.Mesh(tireGeo, tireMat)); wh.add(new THREE.Mesh(rimGeo, rimMat));
+          piv.add(wh); g.add(piv); allWheelMeshes.push(wh);
+          if (idx === 0) frontWheelPivots.push(piv);
+        });
+      });
+      return g;
+    }
+
+    function buildCleanCockpit() {
+      const cab = new THREE.Group();
+      const dashMat = new THREE.MeshStandardMaterial({ color: 0x181d26, roughness: 0.72 });
+      const metalMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.6, roughness: 0.3 });
+
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.34, 0.65), dashMat); dash.position.set(0.2, 1.18, -6.12); cab.add(dash);
+      const dc = document.createElement('canvas'); dc.width = 256; dc.height = 110;
+      dashCtx = dc.getContext('2d'); dashTex = new THREE.CanvasTexture(dc);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.2), new THREE.MeshBasicMaterial({ map: dashTex }));
+      scr.position.set(0.62, 1.38, -5.92); scr.rotation.x = -0.32; cab.add(scr);
+
+      const mount = new THREE.Group(); mount.position.set(0.62, 1.44, -5.72); mount.rotation.x = -0.52;
+      steeringWheelMesh = new THREE.Group();
+      const wMat = new THREE.MeshStandardMaterial({ color: 0x0f1117, roughness: 0.5 });
+      steeringWheelMesh.add(new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 10, 28), wMat));
+      steeringWheelMesh.add(new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.032, 0.022), metalMat));
+      const sp2 = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.2, 0.022), metalMat); sp2.position.y = -0.1; steeringWheelMesh.add(sp2);
+      const logo = new THREE.Mesh(new THREE.CircleGeometry(0.028, 12), new THREE.MeshBasicMaterial({ color: 0xfacc15 })); logo.position.z = 0.018; steeringWheelMesh.add(logo);
+      mount.add(steeringWheelMesh); cab.add(mount);
+
+      [-1.22, 1.24].forEach(x => { const pil = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.2, 0.07), dashMat); pil.position.set(x, 2.2, -6.35); cab.add(pil); });
+      const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.025, 0.025), dashMat); wiper.position.set(0.35, 1.38, -6.36); cab.add(wiper);
+      cab.visible = false;
+      return cab;
+    }
+
+    const builtBus = buildDetailedKmbBus(); exteriorHolder.add(builtBus);
+    const cleanCockpit = buildCleanCockpit(); busRoot.add(cleanCockpit);
+
+    new GLTFLoader().load('./bus.glb', (gltf) => {
+      exteriorHolder.remove(builtBus); exteriorHolder.add(gltf.scene);
+      state.usingGlb = true;
+      document.getElementById('model-status').textContent = '已換上真實 bus.glb 模型！';
+      showToast('已自動換上真實 3D 九巴模型！');
+    }, undefined, () => {});
+
+    // ===== OSM Overpass 與離線 map-all.json 載入器 =====
+    let mirrorCursor = 0;
+    async function queryOverpass(ql) {
+      for (let i = 0; i < OVERPASS_URLS.length; i++) {
+        const url = OVERPASS_URLS[(mirrorCursor + i) % OVERPASS_URLS.length];
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 24000);
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'data=' + encodeURIComponent(ql),
+            signal: ctrl.signal
+          });
+          clearTimeout(t);
+          if (res.ok) { mirrorCursor = (mirrorCursor + i + 1) % OVERPASS_URLS.length; return await res.json(); }
+        } catch (_) {}
+      }
+      throw new Error('OSM 伺服器暫時繁忙');
+    }
+
+    function parseOsmElement(el) {
+      if (el.type !== 'way' || !el.geometry || el.geometry.length < 2 || !el.tags) return null;
+      const tags = el.tags, p = [];
+      for (const pt of el.geometry) { const xz = gpsToXZ(pt.lat, pt.lon); p.push(Math.round(xz.x), Math.round(xz.z)); }
+      if (tags.highway) {
+        const hw = tags.highway;
+        let t = 4;
+        if (hw === 'motorway' || hw === 'trunk') t = 0;
+        else if (hw === 'primary') t = 1;
+        else if (hw === 'secondary') t = 2;
+        else if (hw === 'tertiary' || hw === 'unclassified' || hw.endsWith('_link')) t = 3;
+        const b = (tags.bridge && tags.bridge !== 'no') ? 1 : 0;
+        const name = tags['name:zh'] || tags.name || '';
+        return { kind: 'road', data: name ? { t, b, n: name, p } : { t, b, p } };
+      }
+      if (tags.building && p.length >= 6) {
+        if (tags.location === 'underground' || (tags.layer && Number(tags.layer) < 0)) return null;
+        let h = parseFloat(tags.height);
+        if (!h || isNaN(h)) {
+          const lv = parseFloat(tags['building:levels']);
+          h = lv && !isNaN(lv) ? Math.max(6, Math.min(130, lv * 3.1)) : (18 + (el.id % 5) * 7);
+        }
+        h = Math.round(Math.max(4, Math.min(140, h)));
+        const bt = tags.building;
+        const isOverhead = (bt === 'bridge' || bt === 'roof' || bt === 'canopy' || bt === 'viaduct' || (tags.layer && Number(tags.layer) > 0)) ? 1 : 0;
+        const minH = parseFloat(tags.min_height) || (parseFloat(tags['building:min_level']) * 3.1) || 0;
+        let s = 0;
+        if (bt === 'commercial' || bt === 'office' || bt === 'retail') s = 2;
+        else if (bt === 'industrial' || bt === 'warehouse') s = 3;
+        else if (bt === 'apartments' || bt === 'residential') s = (el.id % 2);
+        else s = el.id % 4;
+        const out = { s, h, p };
+        if (isOverhead) out.o = 1;
+        if (minH >= 3) out.m = Math.round(minH);
+        return { kind: 'building', data: out };
+      }
+      return null;
+    }
+
+    async function fetchLiveOsmCell(cx, cz) {
+      const key = `${cx}_${cz}`;
+      fetchedLiveCells.add(key); liveFetchBusy = true; lastLiveFetchTime = performance.now();
+      const sw = xzToGps(cx * CELL_SIZE - 55, (cz + 1) * CELL_SIZE + 55);
+      const ne = xzToGps((cx + 1) * CELL_SIZE + 55, cz * CELL_SIZE - 55);
+      const bbox = `${sw.lat.toFixed(5)},${sw.lng.toFixed(5)},${ne.lat.toFixed(5)},${ne.lng.toFixed(5)}`;
+      const ql = `[out:json][timeout:18];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|motorway_link|trunk_link|primary_link|secondary_link|service)$"](${bbox});way["building"](${bbox}););out tags geom;`;
+      showToast('正自動補救此區真實香港馬路同屋邨...', 2000);
+      try {
+        const json = await queryOverpass(ql);
+        const touched = new Set();
+        for (const el of (json.elements || [])) {
+          const parsed = parseOsmElement(el);
+          if (!parsed) continue;
+          const k = parsed.kind === 'road' ? registerRoad(parsed.data) : registerBldg(parsed.data);
+          if (k) touched.add(k);
+        }
+        touched.forEach(rebuildCellIfVisible);
+        refreshVisibleCells(state.x, state.z);
+        showToast('✅ 此區街景已補救（可撳📥補漏永久儲存）！');
+      } catch (_) {
+        fetchedLiveCells.delete(key);
+      } finally { liveFetchBusy = false; }
+    }
+
+    async function tryLoadOfflineMap() {
+      try {
+        const res = await fetch('./map-all.json', { cache: 'no-cache' });
+        if (!res.ok) return false;
+        const json = await res.json();
+        if (!json.roads || !json.buildings) return false;
+        for (const r of json.roads) registerRoad(r);
+        for (const b of json.buildings) registerBldg(b);
+        state.hasOfflineMap = true;
+        refreshVisibleCells(state.x, state.z);
+        showToast(`✅ 已秒讀離線地圖（${masterBldgs.length} 棟樓、${masterRoads.length} 條路）！`, 3200);
+        return true;
+      } catch (_) { return false; }
+    }
+
+    // ===== 九巴官方 API 路線 ＋ 精準左線吸路車站 ＋ 📍釘正站 =====
+    let allKmbRoutesCache = null;
+
+    async function fetchRoutePack(routeNo) {
+      if (state.routeCache[routeNo]) return state.routeCache[routeNo];
+      document.getElementById('led-stop').textContent = `載入九巴官方 ${routeNo} 真實路線...`;
+
+      if (!allKmbRoutesCache) {
+        const res = await fetch('https://data.etabus.gov.hk/v1/transport/kmb/route/');
+        const j = await res.json();
+        allKmbRoutesCache = j.data || [];
+      }
+      const cands = allKmbRoutesCache.filter(r => r.route === routeNo && r.orig_tc.includes('長亨'));
+      const picked = cands.find(r => r.service_type === '1') || cands[0];
+      if (!picked) throw new Error('Route not found');
+
+      const dir = picked.bound === 'O' ? 'outbound' : 'inbound';
+      const rsRes = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/route-stop/${routeNo}/${dir}/${picked.service_type}`);
+      const rsJson = await rsRes.json();
+      const rows = (rsJson.data || []).sort((a, b) => Number(a.seq) - Number(b.seq));
+
+      const rawStops = await Promise.all(rows.map(async row => {
+        const sr = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/stop/${row.stop}`);
+        const sj = await sr.json();
+        const lat = parseFloat(sj.data.lat), lng = parseFloat(sj.data.long);
+        const xz = gpsToXZ(lat, lng);
+        return { name_tc: sj.data.name_tc, lat, lng, x: xz.x, z: xz.z };
+      }));
+
+      let lineGps = rawStops.map(s => [s.lat, s.lng]);
+      try {
+        const coordStr = rawStops.map(s => `${s.lng.toFixed(5)},${s.lat.toFixed(5)}`).join(';');
+        const oRes = await fetch(`https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`);
+        if (oRes.ok) {
+          const oj = await oRes.json();
+          const coords = oj.routes?.[0]?.geometry?.coordinates;
+          if (coords && coords.length > 2) lineGps = coords.map(c => [c[1], c[0]]);
+        }
+      } catch (_) {}
+
+      const lineXZ = lineGps.map(([lat, lng]) => gpsToXZ(lat, lng));
+
+      // 將每個巴士站吸實落馬路左線＋真實切線方向（支援 📍釘正站 覆寫！）
+      let monoIdx = 0;
+      const stops = rawStops.map((st, idx) => {
+        let bestI = monoIdx, bestD = 1e9;
+        for (let i = monoIdx; i < lineXZ.length; i++) {
+          const d = Math.hypot(lineXZ[i].x - st.x, lineXZ[i].z - st.z);
+          if (d < bestD) { bestD = d; bestI = i; }
+        }
+        monoIdx = bestI;
+        const p = lineXZ[bestI];
+        const p2 = lineXZ[Math.min(bestI + 2, lineXZ.length - 1)];
+        const p0 = lineXZ[Math.max(bestI - 2, 0)];
+        const fFrom = (p2 !== p) ? p : p0, fTo = (p2 !== p) ? p2 : p;
+        const hdg = Math.atan2(fTo.x - fFrom.x, -(fTo.z - fFrom.z));
+        // 香港左線偏移 2.2m
+        const lx = -Math.cos(hdg) * 2.2, lz = -Math.sin(hdg) * 2.2;
+
+        const pin = userStopPins[`${routeNo}_${idx}`];
+        if (pin) return { ...st, roadX: pin.x, roadZ: pin.z, roadHeading: pin.heading, pinned: true };
+        return { ...st, roadX: p.x + lx, roadZ: p.z + lz, roadHeading: hdg, pinned: false };
+      });
+
+      const pack = { stops, lineGps, lineXZ };
+      state.routeCache[routeNo] = pack;
+      return pack;
+    }
+
+    async function switchRoute(routeNo) {
+      state.route = routeNo;
+      document.getElementById('btn-42c').className = 'hud-btn' + (routeNo === '42C' ? ' active-42c' : '');
+      document.getElementById('btn-x42c').className = 'hud-btn' + (routeNo === 'X42C' ? ' active-x42c' : '');
+      updateBusLed(routeNo);
+
+      try {
+        const pack = await fetchRoutePack(routeNo);
+        state.stops = pack.stops;
+        state.routeLineXZ = pack.lineXZ;
+        state.passengers = 0;
+        buildRouteFurniture(routeNo, pack.lineXZ);
+        rebuildAllVisibleCells();
+        placeBusAtStop(0);
+        showToast(`已切換 ${routeNo}（${pack.stops.length} 站已吸實左線＋紅綠燈就緒）`);
+      } catch (_) {
+        showToast('九巴 API 暫時繁忙，請稍後重試');
+      }
+    }
+
+    function placeBusAtStop(idx) {
+      if (!state.stops.length) return;
+      const i = Math.max(0, Math.min(idx, state.stops.length - 1));
+      const st = state.stops[i];
+      state.x = st.roadX; state.z = st.roadZ;
+      state.y = getDriveSurfaceY(state.x, state.z);
+      state.heading = st.roadHeading;
+      state.pitch = 0; state.speed = 0; state.steer = 0; state.doorsOpen = false;
+      document.getElementById('btn-door').textContent = '🚪 開關車門';
+      state.stopIndex = Math.min(i + 1, state.stops.length - 1);
+      updateStopBeacon();
+      refreshVisibleCells(state.x, state.z);
+    }
+
+    function updateStopBeacon() {
+      const target = state.stops[state.stopIndex];
+      if (!target) { stopBeaconGroup.visible = false; return; }
+      stopBeaconGroup.visible = true;
+      const sy = getDriveSurfaceY(target.roadX, target.roadZ);
+      stopBeaconGroup.position.set(target.roadX, sy, target.roadZ);
+      stopBeaconGroup.rotation.y = -target.roadHeading;
+    }
+
+    function pinCurrentStopLocation() {
+      if (!state.stops.length) return;
+      const nextSt = state.stops[state.stopIndex];
+      const prevIdx = Math.max(0, state.stopIndex - 1);
+      const prevSt = state.stops[prevIdx];
+      const dNext = Math.hypot(nextSt.roadX - state.x, nextSt.roadZ - state.z);
+      const dPrev = Math.hypot(prevSt.roadX - state.x, prevSt.roadZ - state.z);
+      const targetIdx = dNext <= dPrev ? state.stopIndex : prevIdx;
+      const st = state.stops[targetIdx];
+
+      st.roadX = state.x; st.roadZ = state.z; st.roadHeading = state.heading; st.pinned = true;
+      userStopPins[`${state.route}_${targetIdx}`] = { x: state.x, z: state.z, heading: state.heading };
+      try { localStorage.setItem(STORAGE_KEY_PINS, JSON.stringify(userStopPins)); } catch (_) {}
+      updateStopBeacon();
+      showToast(`📍 已將「${st.name_tc}」永久釘正喺目前巴士位置！`, 3200);
+    }
+
+    function toggleDoors() {
+      unlockAudio();
+      if (Math.abs(state.speed) > 0.75) { showToast('架車未停定，唔可以開門！'); return; }
+      state.doorsOpen = !state.doorsOpen;
+      playAirBrake();
+      if (state.doorsOpen) {
+        document.getElementById('btn-door').textContent = '🚪 關閉車門';
+        const target = state.stops[state.stopIndex];
+        if (target && Math.hypot(target.roadX - state.x, target.roadZ - state.z) <= 46) {
+          const b = Math.floor(Math.random() * 6) + 2;
+          state.passengers += b;
+          playOctopusBeep(Math.min(b, 4));
+          showToast(`✅ 埋站成功！上咗 ${b} 位乘客（共 ${state.passengers} 人）`);
+          if (state.stopIndex < state.stops.length - 1) { state.stopIndex++; updateStopBeacon(); }
+        } else {
+          showToast('車門已開（跟住黃色泊車格同地政雷達埋正站先上到客）');
+        }
+      } else {
+        document.getElementById('btn-door').textContent = '🚪 開關車門';
+        const nextSt = state.stops[state.stopIndex];
+        if (nextSt) announceStop(`下一站係，${nextSt.name_tc}`);
+      }
+    }
+
+    // ===== 右上角 MM2 旋轉雷達（直駁香港地政總署官方高清平面道路圖＋中文街名！）=====
+    const radarCtx = document.getElementById('radar-canvas').getContext('2d');
+    const roadNameEl = document.getElementById('radar-road-name');
+    const radarTileCache = new Map();
+    const RADAR_Z = 17;
+
+    function getRadarTile(type, z, x, y) {
+      const key = `${type}_${z}_${x}_${y}`;
+      if (radarTileCache.has(key)) return radarTileCache.get(key);
+      if (radarTileCache.size > 64) radarTileCache.delete(radarTileCache.keys().next().value);
+      const img = new Image(); img.ready = false;
+      img.onload = () => { img.ready = true; };
+      img.src = (type === 'base' ? LANDSD_BASEMAP_URL : LANDSD_LABEL_URL).replace('{z}', z).replace('{x}', x).replace('{y}', y);
+      radarTileCache.set(key, img);
+      return img;
+    }
+    function latLngToTileXY(lat, lng, z) {
+      const n = Math.pow(2, z);
+      const tx = ((lng + 180) / 360) * n;
+      const rad = lat * Math.PI / 180;
+      const ty = ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n;
+      return [tx, ty];
+    }
+
+    function drawLandsDRadar() {
+      const W = 210, cx = 105, cy = 105;
+      radarCtx.clearRect(0, 0, W, W);
+      radarCtx.fillStyle = '#dbe4ee'; radarCtx.fillRect(0, 0, W, W);
+
+      const gps = xzToGps(state.x, state.z);
+      const [busTx, busTy] = latLngToTileXY(gps.lat, gps.lng, RADAR_Z);
+      const baseTx = Math.floor(busTx), baseTy = Math.floor(busTy);
+      const busPxX = busTx * 256, busPxY = busTy * 256;
+
+      radarCtx.save();
+      radarCtx.translate(cx, cy);
+      radarCtx.rotate(-state.heading);
+
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const tx = baseTx + dx, ty = baseTy + dy;
+          const drawX = tx * 256 - busPxX, drawY = ty * 256 - busPxY;
+          const bImg = getRadarTile('base', RADAR_Z, tx, ty);
+          if (bImg.ready) radarCtx.drawImage(bImg, drawX, drawY, 256, 256);
+          const lImg = getRadarTile('lbl', RADAR_Z, tx, ty);
+          if (lImg.ready) radarCtx.drawImage(lImg, drawX, drawY, 256, 256);
+        }
+      }
+
+      if (state.routeLineXZ.length > 1) {
+        radarCtx.strokeStyle = state.route === '42C' ? 'rgba(220,38,38,0.88)' : 'rgba(29,78,216,0.9)';
+        radarCtx.lineWidth = 4.5;
+        radarCtx.beginPath();
+        let started = false;
+        for (const pt of state.routeLineXZ) {
+          if (Math.abs(pt.x - state.x) > 360 || Math.abs(pt.z - state.z) > 360) { started = false; continue; }
+          const pg = xzToGps(pt.x, pt.z);
+          const [ntx, nty] = latLngToTileXY(pg.lat, pg.lng, RADAR_Z);
+          const px = ntx * 256 - busPxX, py = nty * 256 - busPxY;
+          if (!started) { radarCtx.moveTo(px, py); started = true; }
+          else radarCtx.lineTo(px, py);
+        }
+        radarCtx.stroke();
+      }
+
+      const target = state.stops[state.stopIndex];
+      if (target) {
+        const tg = xzToGps(target.roadX, target.roadZ);
+        const [stx, sty] = latLngToTileXY(tg.lat, tg.lng, RADAR_Z);
+        let px = stx * 256 - busPxX, py = sty * 256 - busPxY;
+        const d = Math.hypot(px, py);
+        if (d > 90) { px = (px / d) * 90; py = (py / d) * 90; }
+        radarCtx.fillStyle = '#facc15';
+        radarCtx.beginPath(); radarCtx.arc(px, py, 6.8, 0, Math.PI * 2); radarCtx.fill();
+        radarCtx.strokeStyle = '#111'; radarCtx.lineWidth = 2; radarCtx.stroke();
+      }
+      radarCtx.restore();
+
+      radarCtx.fillStyle = '#dc2626'; radarCtx.strokeStyle = '#ffffff'; radarCtx.lineWidth = 2;
+      radarCtx.beginPath();
+      radarCtx.moveTo(cx, cy - 10); radarCtx.lineTo(cx + 8, cy + 8);
+      radarCtx.lineTo(cx, cy + 4);  radarCtx.lineTo(cx - 8, cy + 8);
+      radarCtx.closePath();
+      radarCtx.fill(); radarCtx.stroke();
+
+      // 同時由附近 OSM 搵出現時路名顯示喺雷達底牌
+      let nearestName = '', nearestD = 48;
+      const bcx = Math.floor(state.x / CELL_SIZE), bcz = Math.floor(state.z / CELL_SIZE);
+      const cell = worldStore.get(`${bcx}_${bcz}`);
+      if (cell) {
+        for (const r of cell.roads) {
+          if (!r.n) continue;
+          for (let i = 0; i < r.p.length; i += 2) {
+            const d = Math.hypot(r.p[i] - state.x, r.p[i + 1] - state.z);
+            if (d < nearestD) { nearestD = d; nearestName = r.n; }
+          }
+        }
+      }
+      if (nearestName) roadNameEl.textContent = nearestName;
+    }
+
+    // ===== 智能補漏打包器（保留現有 map-all.json，補齊青富/南橋！）=====
+    let isPacking = false;
+    function isPointCoveredByRoad(wx, wz, radius = 115) {
+      const cx = Math.floor(wx / CELL_SIZE), cz = Math.floor(wz / CELL_SIZE);
+      for (let gx = -1; gx <= 1; gx++) {
+        for (let gz = -1; gz <= 1; gz++) {
+          const cell = worldStore.get(`${cx + gx}_${cz + gz}`);
+          if (!cell) continue;
+          for (const r of cell.roads) {
+            for (let i = 0; i < r.p.length; i += 2) {
+              if (Math.abs(r.p[i] - wx) < radius && Math.abs(r.p[i + 1] - wz) < radius) return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    async function runCorridorPack(forceFull = false) {
+      if (isPacking) return;
+      isPacking = true;
+      const bar = document.getElementById('pack-bar'), log = document.getElementById('pack-log');
+      const b1 = document.getElementById('btn-pack-patch'), b2 = document.getElementById('btn-pack-full');
+      b1.disabled = b2.disabled = true;
+      try {
+        log.textContent = '步驟 1/3：讀取 42C ＋ X42C 雙線並掃描空心缺口...';
+        bar.style.width = '5%';
+        const p42 = await fetchRoutePack('42C'), px42 = await fetchRoutePack('X42C');
+        const samplePoly = (pts, step = 95) => {
+          const out = [pts[0]]; let last = gpsToXZ(pts[0][0], pts[0][1]);
+          for (let i = 1; i < pts.length; i++) {
+            const cur = gpsToXZ(pts[i][0], pts[i][1]);
+            if (Math.hypot(cur.x - last.x, cur.z - last.z) >= step || i === pts.length - 1) { out.push(pts[i]); last = cur; }
+          }
+          return out;
+        };
+        const allChunks = [];
+        [px42.lineGps, p42.lineGps].forEach(line => {
+          const pts = samplePoly(line, 95);
+          for (let i = 0; i < pts.length; i += 10) {
+            const sl = pts.slice(i, Math.min(i + 12, pts.length));
+            if (sl.length >= 2) allChunks.push(sl);
+          }
+        });
+        const todo = []; let skipped = 0;
+        for (const ch of allChunks) {
+          if (forceFull) { todo.push(ch); continue; }
+          let hit = 0;
+          for (const pt of ch) { const xz = gpsToXZ(pt[0], pt[1]); if (isPointCoveredByRoad(xz.x, xz.z, 115)) hit++; }
+          if (hit / ch.length >= 0.78) skipped++; else todo.push(ch);
+        }
+        let addB = 0, addR = 0;
+        for (let idx = 0; idx < todo.length; idx++) {
+          bar.style.width = `${Math.round(10 + ((idx + 1) / todo.length) * 85)}%`;
+          log.textContent = `已跳過 ${skipped} 段｜補抽缺口 ${idx + 1}/${todo.length}（新增 ${addB} 棟樓、${addR} 條路）...`;
+          const polyStr = todo[idx].map(pt => `${pt[0].toFixed(5)},${pt[1].toFixed(5)}`).join(',');
+          const ql = `[out:json][timeout:28];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|motorway_link|trunk_link|primary_link|secondary_link|service)$"](around:185,${polyStr});way["building"](around:155,${polyStr}););out tags geom;`;
+          let json = null;
+          for (let r = 0; r < 4; r++) {
+            try { json = await queryOverpass(ql); break; }
+            catch (_) { await new Promise(res => setTimeout(res, (3 + r * 2) * 1000)); }
+          }
+          if (json?.elements) {
+            for (const el of json.elements) {
+              const p = parseOsmElement(el); if (!p) continue;
+              if (p.kind === 'road') { if (registerRoad(p.data)) addR++; }
+              else { if (registerBldg(p.data)) addB++; }
+            }
+          }
+          await new Promise(res => setTimeout(res, 2300));
+        }
+        state.hasOfflineMap = true;
+        rebuildAllVisibleCells();
+        const payload = JSON.stringify({ version: 4, origin: ORIGIN, roads: masterRoads, buildings: masterBldgs });
+        const sizeMB = (payload.length / (1024 * 1024)).toFixed(2);
+        const blob = new Blob([payload], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = 'map-all.json';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        bar.style.width = '100%';
+        log.textContent = `🎉 補漏完成！已下載 map-all.json（${sizeMB} MB，共 ${masterBldgs.length} 棟樓、${masterRoads.length} 條路）。請 Upload 覆蓋 GitHub！`;
+      } catch (err) {
+        log.textContent = `⚠️ 中斷：${err.message}`;
+      } finally { isPacking = false; b1.disabled = b2.disabled = false; }
+    }
+
+    // ===== 日頭 / 黃昏 / 夜晚切換（保護你剛貼上去嘅自訂網圖！）=====
+    function applySkyMode(mode) {
+      state.skyMode = mode;
+      const btn = document.getElementById('btn-sky');
+      skyMat.map = createSkyTexture(mode); skyMat.needsUpdate = true;
+      if (mode === 0) {
+        btn.textContent = '☀️日頭';
+        scene.fog.color.setHex(0x9cd0fa); scene.fog.density = 0.00135;
+        hemiLight.intensity = 1.05; sunLight.color.setHex(0xfff7e6); sunLight.intensity = 1.38;
+        headlightL.intensity = headlightR.intensity = 0; lampBulbMat.color.setHex(0xe2e8f0);
+        BLDG_SLOTS.forEach(s => { slotMats[s].map = slotCustomTex[s] || slotDefaultDay[s]; slotMats[s].color.setHex(0xffffff); slotMats[s].needsUpdate = true; });
+      } else if (mode === 1) {
+        btn.textContent = '🌇黃昏';
+        scene.fog.color.setHex(0xd98a6c); scene.fog.density = 0.0016;
+        hemiLight.intensity = 0.72; sunLight.color.setHex(0xff9b54); sunLight.intensity = 1.3;
+        headlightL.intensity = headlightR.intensity = 1.8; lampBulbMat.color.setHex(0xfde047);
+        BLDG_SLOTS.forEach(s => { slotMats[s].map = slotCustomTex[s] || slotDefaultDay[s]; slotMats[s].color.setHex(0xffead8); slotMats[s].needsUpdate = true; });
+      } else {
+        btn.textContent = '🌙夜晚';
+        scene.fog.color.setHex(0x0a1222); scene.fog.density = 0.0022;
+        hemiLight.intensity = 0.36; sunLight.color.setHex(0x64748b); sunLight.intensity = 0.4;
+        headlightL.intensity = headlightR.intensity = 6.2; lampBulbMat.color.setHex(0xfef08a);
+        BLDG_SLOTS.forEach(s => {
+          if (slotCustomTex[s]) { slotMats[s].map = slotCustomTex[s]; slotMats[s].color.setHex(0x708096); }
+          else { slotMats[s].map = slotDefaultNight[s]; slotMats[s].color.setHex(0xffffff); }
+          slotMats[s].needsUpdate = true;
+        });
+      }
+    }
+
+    // ===== 主 60 FPS 物理與真山坡貼地渲染迴圈 =====
+    const MAX_SPEED = 70 / 3.6, MAX_REV = -15 / 3.6, WHEELBASE = 6.8, MAX_STEER = 0.54;
+    let lastTime = performance.now(), wasBraking = false, frameTick = 0;
+    const camPosSmooth = new THREE.Vector3(), camLookSmooth = new THREE.Vector3();
+    let camInited = false;
+
+    function animate(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      frameTick++;
+
+      const braking = input.brake && state.speed > 0.25;
+      if (brakeLightMat) brakeLightMat.color.setHex(braking ? 0xff1e1e : 0x6b0000);
+      if (wasBraking && Math.abs(state.speed) < 0.2) playAirBrake();
+      wasBraking = braking;
+
+      const blinkOn = Math.floor(now / 360) % 2 === 0;
+      if (leftBlinkMat)  leftBlinkMat.color.setHex((input.left || state.doorsOpen) && blinkOn ? 0xffae00 : 0x553300);
+      if (rightBlinkMat) rightBlinkMat.color.setHex((input.right || state.doorsOpen) && blinkOn ? 0xffae00 : 0x553300);
+
+      if (state.doorsOpen) {
+        state.speed *= Math.max(0, 1 - 7 * dt);
+      } else {
+        if (input.gas) state.speed += 4.3 * dt;
+        else if (input.brake) state.speed -= (state.speed > 0.2 ? 9.5 : 3.0) * dt;
+        else {
+          const drag = 1.7 * dt;
+          if (Math.abs(state.speed) <= drag) state.speed = 0;
+          else state.speed -= Math.sign(state.speed) * drag;
+        }
+      }
+      state.speed = Math.max(MAX_REV, Math.min(MAX_SPEED, state.speed));
+
+      const targetSteer = (input.right ? MAX_STEER : 0) - (input.left ? MAX_STEER : 0);
+      state.steer += (targetSteer - state.steer) * Math.min(1, 8.2 * dt);
+
+      if (Math.abs(state.speed) > 0.04) {
+        state.heading += (state.speed / WHEELBASE) * Math.tan(state.steer) * dt;
+        state.x += Math.sin(state.heading) * state.speed * dt;
+        state.z -= Math.cos(state.heading) * state.speed * dt;
+      }
+
+      // 即時計算真香港山坡高度與車頭上落斜俯仰角（零射線消耗！）
+      const curY = getDriveSurfaceY(state.x, state.z);
+      state.y = curY;
+      const fx = Math.sin(state.heading), fz = -Math.cos(state.heading);
+      const yAhead  = getDriveSurfaceY(state.x + fx * 4.5, state.z + fz * 4.5);
+      const yBehind = getDriveSurfaceY(state.x - fx * 4.5, state.z - fz * 4.5);
+      const targetPitch = Math.max(-0.2, Math.min(0.2, Math.atan2(yAhead - yBehind, 9.0)));
+      state.pitch += (targetPitch - state.pitch) * Math.min(1, 8.0 * dt);
+
+      busRoot.position.set(state.x, state.y + 0.22, state.z);
+      busRoot.rotation.y = -state.heading;
+      busRoot.rotation.x = state.pitch;
+      skyDome.position.set(state.x, state.y, state.z);
+
+      exteriorHolder.scale.setScalar(modelCfg.scale);
+      exteriorHolder.rotation.y = THREE.MathUtils.degToRad(modelCfg.rotYDeg);
+      exteriorHolder.position.y = modelCfg.posY;
+
+      state.wheelSpin -= (state.speed * dt) / 0.5;
+      allWheelMeshes.forEach(w => { w.rotation.x = state.wheelSpin; });
+      frontWheelPivots.forEach(p => { p.rotation.y = -state.steer; });
+
+      state.doorAnim += ((state.doorsOpen ? 1 : 0) - state.doorAnim) * Math.min(1, 6 * dt);
+      if (doorFrontL) doorFrontL.position.z = -5.15 + state.doorAnim * 0.85;
+      if (doorMidL)   doorMidL.position.z   = -1.55 + state.doorAnim * 0.92;
+      if (steeringWheelMesh) steeringWheelMesh.rotation.z = -state.steer * 5.8;
+
+      beaconCyl.rotation.y += dt * 1.2;
+      updateHongKongTrafficLights(now * 0.001);
+      refreshVisibleCells(state.x, state.z);
+
+      const kmh = Math.round(Math.abs(state.speed) * 3.6);
+      const speedEl = document.getElementById('speed-val');
+      speedEl.textContent = state.speed < -0.2 ? `R ${kmh}` : String(kmh);
+      speedEl.classList.toggle('limit', kmh >= 69);
+      document.getElementById('alt-val').textContent = `高:${Math.round(state.y)}m`;
+
+      const target = state.stops[state.stopIndex];
+      if (target) {
+        const d = Math.round(Math.hypot(target.roadX - state.x, target.roadZ - state.z));
+        document.getElementById('led-stop').textContent = `${state.route} 下一站(${state.stopIndex + 1}/${state.stops.length})：${target.name_tc}`;
+        document.getElementById('led-dist').textContent = d >= 1000 ? `${(d / 1000).toFixed(2)} km` : `${d} m`;
+        document.getElementById('btn-door').classList.toggle('ready', d <= 42 && Math.abs(state.speed) < 0.75 && !state.doorsOpen);
+      }
+
+      if (state.camMode === 1 && dashCtx) {
+        dashCtx.fillStyle = '#090d16'; dashCtx.fillRect(0, 0, 256, 110);
+        dashCtx.fillStyle = kmh >= 69 ? '#ff4d4f' : '#38bdf8';
+        dashCtx.font = 'bold 58px sans-serif'; dashCtx.textAlign = 'center';
+        dashCtx.fillText(String(kmh), 86, 72);
+        dashCtx.fillStyle = '#94a3b8'; dashCtx.font = 'bold 18px sans-serif';
+        dashCtx.fillText('KM/H', 86, 98);
+        dashCtx.fillStyle = '#f59e0b'; dashCtx.font = 'bold 26px sans-serif';
+        dashCtx.fillText(state.route, 192, 50);
+        dashCtx.fillStyle = state.doorsOpen ? '#4ade80' : '#cbd5e1'; dashCtx.font = 'bold 18px sans-serif';
+        dashCtx.fillText(`ALT ${Math.round(state.y)}m`, 192, 86);
+        dashTex.needsUpdate = true;
+      }
+
+      if (state.camMode === 1) {
+        exteriorHolder.visible = false; cleanCockpit.visible = true;
+        const eyeLocal = new THREE.Vector3(0.62, 1.95, -5.18);
+        const lookLocal = new THREE.Vector3(0.62, 1.78, -34.0);
+        busRoot.updateMatrixWorld();
+        camera.position.copy(eyeLocal.applyMatrix4(busRoot.matrixWorld));
+        camera.lookAt(lookLocal.applyMatrix4(busRoot.matrixWorld));
+      } else {
+        exteriorHolder.visible = true; cleanCockpit.visible = false;
+        const backDist = state.camMode === 0 ? 15.5 : 36;
+        const camH = state.camMode === 0 ? 5.8 : 26;
+        const ahead = state.camMode === 0 ? 18 : 22;
+        const dp = new THREE.Vector3(
+          state.x - fx * backDist,
+          state.y + camH - Math.sin(state.pitch) * backDist * 0.6,
+          state.z - fz * backDist
+        );
+        const dl = new THREE.Vector3(
+          state.x + fx * ahead,
+          state.y + 2.3 + Math.sin(state.pitch) * ahead * 0.6,
+          state.z + fz * ahead
+        );
+        if (!camInited) { camPosSmooth.copy(dp); camLookSmooth.copy(dl); camInited = true; }
+        else { const lf = Math.min(1, 7.5 * dt); camPosSmooth.lerp(dp, lf); camLookSmooth.lerp(dl, lf); }
+        camera.position.copy(camPosSmooth);
+        camera.lookAt(camLookSmooth);
+      }
+
+      if (frameTick % 4 === 0) drawLandsDRadar();
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+
+    // ===== 🎨 貼圖工坊 UI 互動邏輯 =====
+    const texSlotSel = document.getElementById('tex-slot-select');
+    const texUrlInput = document.getElementById('tex-url-input');
+    const texPreviewImg = document.getElementById('tex-preview-img');
+    const texSrcLabel = document.getElementById('tex-src-label');
+    const texGhName = document.getElementById('tex-gh-name');
+    const texStatus = document.getElementById('tex-status');
+
+    function refreshTexModalUI() {
+      const slot = texSlotSel.value;
+      texGhName.textContent = `tex-${slot}.jpg`;
+      texSrcLabel.textContent = slotSourceLabel[slot] || '內置寫實香港預設';
+      texPreviewImg.src = slotPreviewDataUrl[slot] || (slot === 'road' ? defaultRoadCanvas.toDataURL('image/png') : '');
+      const pref = savedTexPrefs[slot];
+      texUrlInput.value = (pref && pref.type === 'url') ? pref.value : '';
+      const curRep = (pref && pref.rep) || 1.0;
+      document.querySelectorAll('.scale-btn').forEach(b => {
+        b.classList.toggle('active', Math.abs(Number(b.dataset.rep) - curRep) < 0.05);
+      });
+    }
+
+    texSlotSel.addEventListener('change', () => {
+      refreshTexModalUI();
+      texStatus.textContent = `已切換到：${texSlotSel.options[texSlotSel.selectedIndex].text}`;
+    });
+
+    document.getElementById('btn-tex-apply-url').addEventListener('click', async () => {
+      const slot = texSlotSel.value;
+      const url = texUrlInput.value.trim();
+      if (!url) { texStatus.textContent = '⚠️ 請先貼上一條以 https:// 開頭嘅圖片連結！'; return; }
+      texStatus.textContent = '⏳ 正在載入網上圖片並套用去 3D 大廈...';
+      try {
+        await loadExternalUrlToSlot(slot, url, true);
+        texStatus.textContent = '✅ 成功！快啲關閉工坊睇下長亨／該區大廈換咗新衫未！';
+        showToast('✅ 已即時套用網上貼圖！');
+      } catch (_) {
+        texStatus.textContent = '⚠️ 該網站鎖咗跨網域權限（CORS）唔畀 3D 直接讀。最簡單係先長按張網圖「下載落手機」，再撳下面「📱 從手機揀相即貼」就 100% 成功！';
+      }
+    });
+
+    // 手機相簿揀相即貼（自動壓縮到 512px JPEG 並存入 localStorage，零 CORS 煩惱！）
+    document.getElementById('tex-file-input').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const slot = texSlotSel.value;
+      texStatus.textContent = '⏳ 正在壓縮並即時貼上 3D 建築物...';
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = async () => {
+          const maxSide = 512;
+          const ratio = Math.min(1, maxSide / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.max(64, Math.round(img.width * ratio));
+          c.height = Math.max(64, Math.round(img.height * ratio));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          const compressed = c.toDataURL('image/jpeg', 0.78);
+          await loadDataUrlToSlot(slot, compressed, '📱 手機相簿自訂圖', true);
+          texStatus.textContent = `✅ 已成功貼上（已自動壓細至 ${Math.round(compressed.length / 1024)} KB），關窗即刻見到效果！`;
+          showToast('✅ 已即時套用你揀嘅實景貼圖！');
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-tex-reset').addEventListener('click', () => {
+      const slot = texSlotSel.value;
+      delete savedTexPrefs[slot];
+      try { localStorage.setItem(STORAGE_KEY_TEX, JSON.stringify(savedTexPrefs)); } catch (_) {}
+      slotCustomTex[slot] = null;
+      if (slot === 'road') {
+        roadMats[0].map = makeTexFromCanvas(createRoadCanvas(4)); roadMats[0].needsUpdate = true;
+        roadMats[1].map = makeTexFromCanvas(createRoadCanvas(2)); roadMats[1].needsUpdate = true;
+        roadMats[2].map = makeTexFromCanvas(createRoadCanvas(1)); roadMats[2].needsUpdate = true;
+      } else {
+        slotMats[slot].map = state.skyMode === 2 ? slotDefaultNight[slot] : slotDefaultDay[slot];
+        slotMats[slot].needsUpdate = true;
+        slotPreviewDataUrl[slot] = makeHkFacadeCanvas(slot, false).toDataURL('image/png');
+      }
+      slotSourceLabel[slot] = '內置寫實香港預設';
+      refreshTexModalUI();
+      texStatus.textContent = '🔄 已還原內置香港預設外牆。';
+    });
+
+    document.querySelectorAll('.scale-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const slot = texSlotSel.value;
+        const rep = Number(btn.dataset.rep);
+        savedTexPrefs[slot] = { ...(savedTexPrefs[slot] || {}), rep };
+        try { localStorage.setItem(STORAGE_KEY_TEX, JSON.stringify(savedTexPrefs)); } catch (_) {}
+        applyRepeatToSlot(slot, rep);
+        refreshTexModalUI();
+        texStatus.textContent = `✅ 已將貼圖平鋪密度調至 ${rep}x！`;
+      });
+    });
+
+    // ===== 觸控、鍵盤與按鈕事件 =====
+    function bindHold(id, key) {
+      const el = document.getElementById(id);
+      const on = (e) => { e.preventDefault(); unlockAudio(); input[key] = true; el.classList.add('pressed'); };
+      const off = (e) => { e.preventDefault(); input[key] = false; el.classList.remove('pressed'); };
+      el.addEventListener('touchstart', on, { passive: false });
+      el.addEventListener('touchend', off, { passive: false });
+      el.addEventListener('touchcancel', off, { passive: false });
+      el.addEventListener('mousedown', on); el.addEventListener('mouseup', off); el.addEventListener('mouseleave', off);
+    }
+    bindHold('ctrl-gas', 'gas'); bindHold('ctrl-brake', 'brake');
+    bindHold('ctrl-left', 'left'); bindHold('ctrl-right', 'right');
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp','KeyW'].includes(e.code)) input.gas = true;
+      if (['ArrowDown','KeyS'].includes(e.code)) input.brake = true;
+      if (['ArrowLeft','KeyA'].includes(e.code)) input.left = true;
+      if (['ArrowRight','KeyD'].includes(e.code)) input.right = true;
+      if (e.code === 'Space') { e.preventDefault(); toggleDoors(); }
+      if (e.code === 'KeyC') document.getElementById('btn-cam').click();
+    });
+    window.addEventListener('keyup', (e) => {
+      if (['ArrowUp','KeyW'].includes(e.code)) input.gas = false;
+      if (['ArrowDown','KeyS'].includes(e.code)) input.brake = false;
+      if (['ArrowLeft','KeyA'].includes(e.code)) input.left = false;
+      if (['ArrowRight','KeyD'].includes(e.code)) input.right = false;
+    });
+
+    document.getElementById('btn-start').addEventListener('click', () => {
+      unlockAudio();
+      document.getElementById('start-overlay').style.display = 'none';
+      announceStop(`歡迎乘搭九巴${state.route}線，現時位於長亨巴士總站`);
+    });
+    document.getElementById('btn-42c').addEventListener('click', () => switchRoute('42C'));
+    document.getElementById('btn-x42c').addEventListener('click', () => switchRoute('X42C'));
+    document.getElementById('btn-door').addEventListener('click', toggleDoors);
+    document.getElementById('btn-pin').addEventListener('click', pinCurrentStopLocation);
+    document.getElementById('btn-next').addEventListener('click', () => {
+      if (!state.stops.length) return;
+      placeBusAtStop(state.stopIndex);
+      showToast(`瞬移至：${state.stops[Math.max(0, state.stopIndex - 1)].name_tc}`);
+    });
+    document.getElementById('btn-cam').addEventListener('click', () => {
+      state.camMode = (state.camMode + 1) % 3; camInited = false;
+      const names = ['視角:追尾', '視角:司機軚盤', '視角:高空'];
+      document.getElementById('btn-cam').textContent = names[state.camMode];
+      showToast(`已切換：${names[state.camMode]}`);
+    });
+    document.getElementById('btn-sky').addEventListener('click', () => applySkyMode((state.skyMode + 1) % 3));
+
+    document.getElementById('btn-tex').addEventListener('click', () => { refreshTexModalUI(); document.getElementById('tex-modal').classList.add('open'); });
+    document.getElementById('btn-tex-close').addEventListener('click', () => document.getElementById('tex-modal').classList.remove('open'));
+    document.getElementById('btn-pack').addEventListener('click', () => document.getElementById('pack-modal').classList.add('open'));
+    document.getElementById('btn-pack-close').addEventListener('click', () => document.getElementById('pack-modal').classList.remove('open'));
+    document.getElementById('btn-pack-patch').addEventListener('click', () => runCorridorPack(false));
+    document.getElementById('btn-pack-full').addEventListener('click', () => runCorridorPack(true));
+
+    document.getElementById('btn-debug').addEventListener('click', () => document.getElementById('debug-panel').classList.toggle('open'));
+    document.getElementById('btn-clean-roads').addEventListener('click', (e) => {
+      state.hideMinorRoads = !state.hideMinorRoads;
+      e.target.classList.toggle('on', state.hideMinorRoads);
+      e.target.textContent = state.hideMinorRoads ? '✂️ 隱藏無謂內街（已開）' : '✂️ 隱藏無謂內街（已關）';
+      rebuildAllVisibleCells();
+      showToast(state.hideMinorRoads ? '已隱藏雜亂小街，畫面更乾淨！' : '已顯示全部內街小巷');
+    });
+    document.getElementById('btn-clear-pins').addEventListener('click', () => {
+      userStopPins = {}; localStorage.removeItem(STORAGE_KEY_PINS);
+      state.routeCache = {}; switchRoute(state.route);
+      showToast('已清除所有自訂車站釘位');
+    });
+    document.getElementById('r-scale').addEventListener('input', (e) => { modelCfg.scale = parseFloat(e.target.value); document.getElementById('v-scale').textContent = modelCfg.scale.toFixed(2); });
+    document.getElementById('r-roty').addEventListener('input', (e) => { modelCfg.rotYDeg = parseFloat(e.target.value); document.getElementById('v-roty').textContent = `${modelCfg.rotYDeg}°`; });
+    document.getElementById('r-posy').addEventListener('input', (e) => { modelCfg.posY = parseFloat(e.target.value); document.getElementById('v-posy').textContent = modelCfg.posY.toFixed(2); });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 啟動引擎！
+    (async () => {
+      await initAllCustomTextures();
+      await tryLoadOfflineMap();
+      await switchRoute('42C');
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
