@@ -1,0 +1,1676 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>九巴 42C / X42C 純淨高清實景 × 無形平滑路軌版 V5</title>
+  <script>
+    window.CESIUM_BASE_URL = 'https://cdn.jsdelivr.net/npm/cesium@1.118.0/Build/Cesium/';
+  </script>
+  <link href="https://cdn.jsdelivr.net/npm/cesium@1.118.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/cesium@1.118.0/Build/Cesium/Cesium.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #a2cef4;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    #cesiumContainer { position: fixed; inset: 0; width: 100%; height: 100%; }
+    .cesium-widget-credits { display: none !important; }
+
+    /* 啟動大門 */
+    #start-overlay {
+      position: fixed; inset: 0; z-index: 999;
+      background: linear-gradient(155deg, rgba(168,14,32,0.95), rgba(10,16,28,0.97));
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: #fff; text-align: center; padding: 24px;
+    }
+    .badge-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 10px; }
+    .route-pill {
+      padding: 5px 13px; border-radius: 999px; font-weight: 900; font-size: 13.5px;
+      border: 2px solid rgba(255,255,255,0.35);
+    }
+    .pill-42c { background: #d61c2a; }
+    .pill-x42c { background: #0066cc; }
+    .pill-v5  { background: #059669; }
+    #start-overlay h1 { margin: 0 0 8px; font-size: clamp(19px, 5.4vw, 27px); }
+    #start-overlay p { max-width: 450px; font-size: 13px; line-height: 1.65; color: #e2e8f0; margin: 0 0 20px; }
+    #btn-start {
+      background: #ffb703; color: #111; border: none; border-radius: 16px;
+      padding: 14px 38px; font-size: 18px; font-weight: 900; cursor: pointer;
+      box-shadow: 0 8px 24px rgba(255,183,3,0.42);
+    }
+    #btn-start:active { transform: scale(0.95); }
+    .credit-note { margin-top: 14px; font-size: 11px; color: #94a3b8; }
+
+    /* 頂部控制列與報站機 */
+    #top-hud {
+      position: fixed; top: max(6px, env(safe-area-inset-top, 6px));
+      left: 8px; right: 8px; z-index: 25;
+      display: flex; flex-direction: column; gap: 5px; pointer-events: none;
+    }
+    .hud-group { display: flex; flex-wrap: wrap; gap: 4.5px; align-items: center; pointer-events: auto; }
+    .hud-btn {
+      background: rgba(12, 18, 28, 0.86); color: #fff;
+      border: 1px solid rgba(255,255,255,0.24); border-radius: 9px;
+      padding: 5px 8px; font-size: 11px; font-weight: 800; cursor: pointer;
+      backdrop-filter: blur(6px); white-space: nowrap;
+    }
+    .hud-btn.active-42c { background: #d61c2a; border-color: #ff9aa2; }
+    .hud-btn.active-x42c { background: #0066cc; border-color: #8cc8ff; }
+    .hud-btn.active-cam { background: #f59e0b; color: #111; border-color: #fde68a; }
+    .hud-btn.stream-btn { background: #0f766e; border-color: #5eead4; }
+    .hud-btn.pin-btn { background: #7c3aed; border-color: #c4b5fd; }
+    .hud-btn:active { transform: scale(0.93); }
+
+    #led-board {
+      width: 100%; max-width: 540px;
+      background: rgba(8, 10, 14, 0.92); border: 2px solid #334155; border-radius: 10px;
+      padding: 5px 10px; color: #ffaa00; pointer-events: auto;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    #led-stop {
+      font-size: clamp(12px, 3.1vw, 14px); font-weight: 800;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      text-shadow: 0 0 6px rgba(255,170,0,0.5);
+    }
+    #led-dist { font-size: 12px; font-weight: 800; color: #fde047; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+    #status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; pointer-events: auto; max-width: calc(100vw - 134px); }
+    #stream-badge {
+      background: rgba(10, 18, 30, 0.88); color: #7dd3fc;
+      border: 1px solid rgba(125,211,252,0.35); border-radius: 999px;
+      padding: 3px 8px; font-size: 10px; font-weight: 800;
+    }
+    #stream-badge.ok { color: #86efac; border-color: rgba(134,239,172,0.5); }
+    #stream-badge.err { color: #fca5a5; border-color: rgba(252,165,165,0.6); }
+    .jump-chip {
+      background: rgba(30, 41, 59, 0.86); color: #f8fafc;
+      border: 1px solid rgba(255,255,255,0.22); border-radius: 999px;
+      padding: 3px 7.5px; font-size: 10px; font-weight: 800; cursor: pointer;
+    }
+    .jump-chip:active { background: #ffb703; color: #111; }
+
+    /* 右上角 MM2 實時旋轉雷達（地政總署官方高清平面道路圖＋中文路名）*/
+    #radar-wrap {
+      position: fixed; top: 104px; right: 8px; z-index: 24;
+      width: clamp(104px, 27vw, 134px); height: clamp(104px, 27vw, 134px);
+      border-radius: 50%; border: 3px solid rgba(255,255,255,0.78);
+      background: #dbe4ee; overflow: hidden;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.55); pointer-events: none;
+    }
+    #radar-canvas { width: 100%; height: 100%; display: block; }
+    #radar-tag {
+      position: fixed; top: calc(104px + clamp(104px, 27vw, 134px) + 3px); right: 8px;
+      z-index: 24; background: rgba(10,16,26,0.86); color: #fde047;
+      font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.22); pointer-events: none;
+    }
+
+    #toast {
+      position: fixed; top: 152px; left: 50%; transform: translateX(-50%);
+      z-index: 35; background: rgba(10, 14, 22, 0.92); color: #fff;
+      padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 800;
+      opacity: 0; transition: opacity 0.25s; pointer-events: none; white-space: nowrap;
+      border: 1px solid rgba(255,255,255,0.24); max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    #toast.show { opacity: 1; }
+
+    /* 右軚司機位清爽軚盤疊層 */
+    #cockpit-overlay { display: none; position: fixed; inset: 0; z-index: 15; pointer-events: none; }
+    #cockpit-overlay.active { display: block; }
+    #wheel-wrap {
+      position: fixed; bottom: 84px; right: 20%; width: 136px; height: 136px;
+      opacity: 0.86; transform-origin: center center; transition: transform 0.04s linear;
+    }
+    @media (max-width: 520px) {
+      #wheel-wrap { bottom: 136px; right: 50%; margin-right: -64px; width: 126px; height: 126px; }
+    }
+    .mirror-box {
+      position: fixed; top: 38%; width: 14px; height: 86px;
+      background: rgba(15, 23, 42, 0.55); border: 2px solid rgba(255,255,255,0.2); border-radius: 6px;
+    }
+    .mirror-l { left: 4px; }
+    .mirror-r { right: 4px; }
+
+    /* 底部觸控駕駛台 */
+    #bottom-hud {
+      position: fixed; bottom: max(10px, env(safe-area-inset-bottom, 10px));
+      left: 8px; right: 8px; z-index: 25;
+      display: flex; align-items: flex-end; justify-content: space-between;
+      gap: 6px; pointer-events: none;
+    }
+    .ctrl-cluster { display: flex; gap: 6px; pointer-events: auto; align-items: flex-end; flex-shrink: 0; }
+    .drive-btn {
+      width: clamp(56px, 16vw, 76px); height: clamp(56px, 15.5vw, 72px);
+      border-radius: 16px; background: rgba(15, 20, 30, 0.8); color: #fff;
+      border: 2px solid rgba(255,255,255,0.3);
+      font-size: clamp(18px, 5vw, 24px); font-weight: 900;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      backdrop-filter: blur(4px); touch-action: none; padding: 0;
+    }
+    .drive-btn span { font-size: 10.5px; font-weight: 800; margin-top: 1px; opacity: 0.92; }
+    .drive-btn.pressed { background: rgba(255, 183, 3, 0.92) !important; color: #111; border-color: #fff; transform: scale(0.93); }
+    .pedal-gas { height: clamp(68px, 19vw, 86px); background: rgba(20, 145, 70, 0.84); border-color: rgba(134, 239, 172, 0.65); }
+    .pedal-brake { height: clamp(60px, 16.5vw, 76px); background: rgba(190, 28, 45, 0.84); border-color: rgba(252, 165, 165, 0.65); }
+
+    #dash-center { pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    #speed-box {
+      background: rgba(12, 16, 24, 0.9); border: 2px solid rgba(255,255,255,0.22);
+      border-radius: 13px; padding: 5px 10px; color: #fff; text-align: center; min-width: 98px;
+    }
+    #speed-val { font-size: clamp(21px, 5.2vw, 27px); font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; }
+    #speed-val.limit { color: #ff4d4f; }
+    #speed-meta { font-size: 10px; color: #cbd5e1; white-space: nowrap; }
+    #btn-door {
+      background: rgba(30, 38, 52, 0.92); color: #f1f5f9;
+      border: 2px solid rgba(255,255,255,0.28); border-radius: 11px;
+      padding: 7px 11px; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap;
+    }
+    #btn-door.ready { background: #16a34a; color: #fff; border-color: #86efac; animation: pulse 1.1s infinite; }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0.7); }
+      50% { box-shadow: 0 0 0 9px rgba(34,197,94,0); }
+    }
+    @media (max-width: 520px) {
+      #dash-center {
+        position: fixed;
+        bottom: calc(max(10px, env(safe-area-inset-bottom, 10px)) + clamp(72px, 20vw, 90px));
+        left: 50%; transform: translateX(-50%);
+        flex-direction: row; gap: 8px;
+      }
+      #speed-box { padding: 4px 9px; min-width: 90px; }
+      #btn-door { padding: 9px 11px; }
+    }
+
+    /* 畫質與效能設定彈窗 */
+    #stream-modal {
+      display: none; position: fixed; inset: 0; z-index: 1000;
+      background: rgba(8, 12, 22, 0.88); backdrop-filter: blur(6px);
+      align-items: center; justify-content: center; padding: 16px;
+    }
+    #stream-modal.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 440px; background: #161d2b; color: #f8fafc;
+      border: 1px solid rgba(255,255,255,0.22); border-radius: 16px; padding: 18px;
+      max-height: 90vh; overflow-y: auto;
+    }
+    .modal-card h2 { margin: 0 0 8px; font-size: 17px; color: #5eead4; }
+    .modal-card p { margin: 0 0 10px; font-size: 12.2px; line-height: 1.5; color: #cbd5e1; }
+    .quality-row { display: flex; gap: 6px; margin-bottom: 10px; }
+    .q-btn {
+      flex: 1; padding: 8px 6px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.22);
+      background: #0f172a; color: #e2e8f0; font-size: 11px; font-weight: 800; cursor: pointer;
+    }
+    .q-btn.active { background: #0d9488; color: #fff; border-color: #5eead4; }
+    .modal-card label { display: block; font-size: 12px; font-weight: 800; margin: 8px 0 4px; color: #fde047; }
+    #url-input {
+      width: 100%; padding: 8px; border-radius: 9px; border: 1px solid #475569;
+      background: #0b1120; color: #fff; font-size: 11px; margin-bottom: 8px;
+    }
+    #diag-log {
+      background: #090e1a; border: 1px solid #334155; border-radius: 8px;
+      padding: 8px; font-size: 11px; color: #93c5fd; margin-bottom: 12px; line-height: 1.45;
+      word-break: break-all;
+    }
+    .modal-actions { display: flex; gap: 7px; justify-content: flex-end; flex-wrap: wrap; }
+    .modal-actions button {
+      border: none; border-radius: 10px; padding: 9px 12px; font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    #btn-apply-url { background: #10b981; color: #052e16; }
+    #btn-clear-pins { background: #ef4444; color: #fff; }
+    #btn-close-stream { background: #334155; color: #fff; }
+  </style>
+</head>
+<body>
+  <div id="cesiumContainer"></div>
+
+  <!-- 司機位清爽軚盤疊層 -->
+  <div id="cockpit-overlay">
+    <div class="mirror-box mirror-l"></div>
+    <div class="mirror-box mirror-r"></div>
+    <div id="wheel-wrap">
+      <svg viewBox="0 0 200 200" width="100%" height="100%">
+        <circle cx="100" cy="100" r="82" fill="none" stroke="#111827" stroke-width="18" />
+        <circle cx="100" cy="100" r="82" fill="none" stroke="#334155" stroke-width="3" />
+        <line x1="22" y1="100" x2="178" y2="100" stroke="#1f2937" stroke-width="14" stroke-linecap="round" />
+        <line x1="100" y1="100" x2="100" y2="178" stroke="#1f2937" stroke-width="16" stroke-linecap="round" />
+        <circle cx="100" cy="100" r="24" fill="#111827" stroke="#475569" stroke-width="3" />
+        <circle cx="100" cy="100" r="8" fill="#facc15" />
+      </svg>
+    </div>
+  </div>
+
+  <div id="start-overlay">
+    <div class="badge-row">
+      <span class="route-pill pill-42c">42C 藍田</span>
+      <span class="route-pill pill-x42c">X42C 油塘</span>
+      <span class="route-pill pill-v5">V5 純淨高清實景</span>
+    </div>
+    <h1>純淨高清 3D 實景 × 無形平滑路軌</h1>
+    <p>1. <b>徹底拆走多餘假馬路</b>：零重疊、零穿牆！底層改用「無形平滑路軌」令九巴順滑行駛喺真實香港馬路上。<br>2. <b>大幅拉高屋邨畫質</b>：原生 1.0x 銳利解像度 ＋ <b>SSE 14 高清實景</b>（更可切 SSE 10 超清），靠 360m 短視距留白外圍保持極順。<br>3. <b>淨係顯示 42C／X42C 半透明箭咀光帶</b>，同時預留好下一步加 AI 車流嘅順滑骨幹！</p>
+    <button id="btn-start">埋位試高質順跑 🚌</button>
+    <div class="credit-note">地圖與三維實景數據來源：© 香港特別行政區政府地政總署（CSDI 開放數據）</div>
+  </div>
+
+  <div id="top-hud">
+    <div class="hud-group">
+      <button id="btn-42c" class="hud-btn active-42c">42C</button>
+      <button id="btn-x42c" class="hud-btn">X42C</button>
+      <button id="btn-cam" class="hud-btn active-cam">視角:追尾</button>
+      <button id="btn-next" class="hud-btn">跳下站</button>
+      <button id="btn-pin" class="hud-btn pin-btn" title="將目前巴士位置釘做車站真位">📍釘正站</button>
+      <button id="btn-guide" class="hud-btn">🛣️光帶:開</button>
+      <button id="btn-stream" class="hud-btn stream-btn">📡畫質設定</button>
+    </div>
+    <div id="led-board">
+      <div id="led-stop">正在載入九巴官方 42C 路線...</div>
+      <div id="led-dist">-- m</div>
+    </div>
+    <div id="status-bar">
+      <span id="stream-badge">⏳ 載入高清實景中...</span>
+      <button class="jump-chip" data-kw="長亨">長亨</button>
+      <button class="jump-chip" data-kw="長安">長安</button>
+      <button class="jump-chip" data-kw="青富">青富苑</button>
+      <button class="jump-chip" data-kw="彩虹">彩虹邨</button>
+      <button class="jump-chip" data-kw="觀塘">觀塘</button>
+    </div>
+  </div>
+
+  <!-- 右上角 MM2 實時旋轉雷達（地政總署官方高清平面道路圖＋中文路名） -->
+  <div id="radar-wrap"><canvas id="radar-canvas" width="210" height="210"></canvas></div>
+  <div id="radar-tag">地政平面道路</div>
+
+  <div id="toast">準備開車！</div>
+
+  <!-- 畫質、視距與 AI 準備設定彈窗 -->
+  <div id="stream-modal">
+    <div class="modal-card">
+      <h2>📡 V5 高質實景與順滑度微調</h2>
+      <p>拆走假馬路並用短視距留白外圍後，慳返嘅顯卡算力直接用來提升眼前屋邨清晰度！</p>
+
+      <label>1. 屋邨實景畫質（數值越細越清！）</label>
+      <div class="quality-row">
+        <button class="q-btn" data-sse="10">✨高清屋邨<br>(SSE 10)</button>
+        <button class="q-btn active" data-sse="14">⚡高質順跑<br>(SSE 14)</button>
+        <button class="q-btn" data-sse="26">🚀極速流暢<br>(SSE 26)</button>
+      </div>
+
+      <label>2. 畫面銳利度（手機螢幕解像度倍率）</label>
+      <div class="quality-row">
+        <button class="q-btn" data-res="0.85">省電 0.85x</button>
+        <button class="q-btn active" data-res="1.0">原生清晰 1.0x</button>
+        <button class="q-btn" data-res="1.25">超銳利 1.25x</button>
+      </div>
+
+      <label>3. 外圍留白視距（越短越順、外圍留白越乾淨）</label>
+      <div class="quality-row">
+        <button class="q-btn" data-dist="280">🚀超順走廊<br>(280m)</button>
+        <button class="q-btn active" data-dist="360">🚌平衡視距<br>(360m)</button>
+        <button class="q-btn" data-dist="480">🏙️遠景視野<br>(480m)</button>
+      </div>
+
+      <div class="quality-row">
+        <button id="btn-toggle-tl" class="q-btn active">🚦 3D 紅綠燈（開）</button>
+        <button id="btn-resnap" class="q-btn">📍 重測身邊海拔</button>
+      </div>
+
+      <label>OGC 3D Tiles 串流網址</label>
+      <input id="url-input" type="text" />
+      <div id="diag-log">狀態：初始化中...</div>
+      <div class="modal-actions">
+        <button id="btn-clear-pins">清除已釘車站</button>
+        <button id="btn-close-stream">關閉</button>
+        <button id="btn-apply-url">套用網址</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="bottom-hud">
+    <div class="ctrl-cluster">
+      <button id="ctrl-left" class="drive-btn">◀<span>左轉</span></button>
+      <button id="ctrl-right" class="drive-btn">▶<span>右轉</span></button>
+    </div>
+    <div id="dash-center">
+      <button id="btn-door">🚪 開關車門</button>
+      <div id="speed-box">
+        <div id="speed-val">0</div>
+        <div id="speed-meta">km/h ｜ <span id="alt-val">高:68m</span></div>
+      </div>
+    </div>
+    <div class="ctrl-cluster">
+      <button id="ctrl-brake" class="drive-btn pedal-brake">■<span>煞/倒</span></button>
+      <button id="ctrl-gas" class="drive-btn pedal-gas">▲<span>油門</span></button>
+    </div>
+  </div>
+
+  <script>
+    // ===== 香港地政總署免費官方端點 =====
+    const DEFAULT_TILESET_URL = 'https://data.map.gov.hk/api/3d-data/3dtiles/f2/tileset.json?key=3967f8f365694e0798af3e7678509421';
+    const LANDSD_BASEMAP_URL  = 'https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/wgs84/{z}/{x}/{y}.png';
+    const LANDSD_LABEL_URL    = 'https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/label/hk/tc/wgs84/{z}/{x}/{y}.png';
+
+    const STORAGE_KEY_URL  = 'kmb_real3d_tileset_url_v5';
+    const STORAGE_KEY_PINS = 'kmb_real3d_stop_pins_v2';
+
+    const LEFT_LANE_OFF = 2.0;    // 香港靠左車道微調偏移
+    const RESAMPLE_STEP = 10.0;   // 每 10 米一粒無形平滑路軌節點（同時留作將來 AI 車流行走軌跡！）
+    const WINDOW_BACK   = 10;     // 車尾 100m
+    const WINDOW_AHEAD  = 34;     // 車頭 340m
+
+    const FALLBACK_STOPS = {
+      '42C': [
+        { name_tc: '長亨巴士總站', lat: 22.35472, lng: 114.10035 },
+        { name_tc: '長康邨康順樓', lat: 22.34995, lng: 114.10160 },
+        { name_tc: '長安巴士總站', lat: 22.36120, lng: 114.10305 },
+        { name_tc: '荃富街公園',   lat: 22.36940, lng: 114.12250 },
+        { name_tc: '畢架山花園',   lat: 22.34220, lng: 114.16560 },
+        { name_tc: '黃大仙轉車站', lat: 22.34180, lng: 114.19380 },
+        { name_tc: '彩虹邨紅萼樓', lat: 22.33470, lng: 114.20390 },
+        { name_tc: '九龍灣站',     lat: 22.32350, lng: 114.21410 },
+        { name_tc: '觀塘市中心',   lat: 22.31230, lng: 114.22520 },
+        { name_tc: '藍田站',       lat: 22.30670, lng: 114.23320 }
+      ],
+      'X42C': [
+        { name_tc: '長亨巴士總站', lat: 22.35472, lng: 114.10035 },
+        { name_tc: '青康路長康邨', lat: 22.34990, lng: 114.10210 },
+        { name_tc: '青富苑',       lat: 22.34220, lng: 114.10720 },
+        { name_tc: '畢架山花園',   lat: 22.34220, lng: 114.16560 },
+        { name_tc: '黃大仙轉車站', lat: 22.34180, lng: 114.19380 },
+        { name_tc: '彩虹邨',       lat: 22.33470, lng: 114.20390 },
+        { name_tc: '觀塘市中心',   lat: 22.31230, lng: 114.22520 },
+        { name_tc: '藍田站',       lat: 22.30670, lng: 114.23320 },
+        { name_tc: '油塘巴士總站', lat: 22.29580, lng: 114.23980 }
+      ]
+    };
+
+    const state = {
+      route: '42C',
+      lat: 22.35472,
+      lng: 114.10035,
+      alt: 68.0,
+      heading: 2.15,
+      pitch: 0,
+      speed: 0,
+      steer: 0,
+      doorsOpen: false,
+      passengers: 0,
+      camMode: 0,       // 0:追尾, 1:司機位, 2:自由航拍
+      stops: [],
+      routeNodes: [],   // 無形平滑路軌陣列（亦係下一步加 AI 車流嘅共用骨架！）
+      stopIndex: 1,
+      nearestNodeIdx: 0,
+      routeCache: {},
+      viewDist: 360,    // 外圍留白硬視距
+      sse: 14,          // 預設拉高畫質去 SSE 14（高質銳利屋邨！）
+      resScale: 1.0,    // 原生 1.0x 清晰度，告別 0.85x 狗牙！
+      showGuide: true,
+      showTrafficLights: true,
+      lastGuideCenterIdx: -999,
+      lastGuideBuildMs: 0,
+      newlySampledCount: 0,
+      sampleCursorOffset: -WINDOW_BACK,
+      fpsFrames: 0,
+      fpsLastMs: performance.now(),
+      curFps: 0,
+      usingGlb: false
+    };
+
+    const input = { gas: false, brake: false, left: false, right: false };
+
+    let userStopPins = {};
+    try { userStopPins = JSON.parse(localStorage.getItem(STORAGE_KEY_PINS) || '{}'); } catch (_) {}
+
+    // ===== 音效與粵語報站 =====
+    let audioCtx = null;
+    function unlockAudio() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playOctopusBeep(count = 1) {
+      if (!audioCtx) return;
+      for (let i = 0; i < count; i++) {
+        const t = audioCtx.currentTime + i * 0.22;
+        const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+        osc.type = 'sine'; osc.frequency.setValueAtTime(1180, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.exponentialRampToValueAtTime(0.14, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+        osc.connect(g); g.connect(audioCtx.destination);
+        osc.start(t); osc.stop(t + 0.12);
+      }
+    }
+    function playAirBrake() {
+      if (!audioCtx) return;
+      const dur = 0.24;
+      const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * dur, audioCtx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+      const src = audioCtx.createBufferSource(); src.buffer = buf;
+      const flt = audioCtx.createBiquadFilter(); flt.type = 'highpass'; flt.frequency.value = 2500;
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.06, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      src.connect(flt); flt.connect(g); g.connect(audioCtx.destination); src.start();
+    }
+    function announceStop(text) {
+      try {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'zh-HK'; u.rate = 1.04;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    }
+
+    let toastTimer = null;
+    function showToast(msg, ms = 2600) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+    }
+
+    function gpsMeters(lat1, lng1, lat2, lng2) {
+      const dLat = (lat2 - lat1) * 111320;
+      const dLng = (lng2 - lng1) * 111320 * Math.cos(((lat1 + lat2) / 2) * Math.PI / 180);
+      return Math.hypot(dLat, dLng);
+    }
+    function offsetLatLng(lat, lng, headingRad, meters) {
+      const dN = Math.cos(headingRad) * meters;
+      const dE = Math.sin(headingRad) * meters;
+      return {
+        lat: lat + dN / 111320,
+        lng: lng + dE / (111320 * Math.cos(lat * Math.PI / 180))
+      };
+    }
+
+    // 徹底修正分區預設海拔（長亨封頂 22.3575，長安乖乖企返 12m 平地，永不再飛天！）
+    function estimateFallbackAlt(lat, lng) {
+      if (lng < 114.1038 && lat >= 22.3515 && lat <= 22.3575) return 68; // 長亨／長宏半山
+      if (lng < 114.1080 && lat >  22.3575)                   return 11; // 長安／青衣北平地！
+      if (lng < 114.1055 && lat >= 22.3465 && lat <  22.3515) return 38; // 長康山坡
+      if (lng < 114.1130 && lat <  22.3465)                   return 16; // 青富苑／南橋口
+      if (lng > 114.1540 && lng <  114.1860 && lat > 22.337)  return 48; // 呈祥道／畢架山
+      return 11;
+    }
+
+    // ===== 初始化 CesiumJS（關閉 0m 地球，外圍純淨留白，集中全部算力畫清眼前香港！）=====
+    Cesium.Ion.defaultAccessToken = '';
+    const viewer = new Cesium.Viewer('cesiumContainer', {
+      baseLayer: false,
+      terrain: undefined,
+      animation: false,
+      baseLayerPicker: false,
+      fullscreenButton: false,
+      geocoder: false,
+      homeButton: false,
+      infoBox: false,
+      sceneModePicker: false,
+      selectionIndicator: false,
+      timeline: false,
+      navigationHelpButton: false,
+      msaaSamples: 1,
+      contextOptions: { webgl: { powerPreference: 'high-performance' } }
+    });
+
+    viewer.resolutionScale = state.resScale;
+    viewer.scene.globe.show = false;         // 永久關閉 0m 地球：外圍純淨留白＋絕不誤觸 0m 地底！
+    viewer.scene.skyBox.show = false;
+    viewer.scene.skyAtmosphere.show = false;
+    viewer.scene.sun.show = false;
+    viewer.scene.moon.show = false;
+    viewer.scene.backgroundColor = Cesium.Color.fromCssColorString('#a2cef4');
+    viewer.scene.fog.enabled = true;
+    viewer.scene.fog.density = 0.0026;
+    viewer.scene.fog.screenSpaceErrorFactor = 4.0;
+    viewer.scene.fog.minimumBrightness = 0.88;
+    viewer.clock.currentTime = Cesium.JulianDate.fromIso8601('2026-06-15T04:30:00Z');
+    viewer.clock.shouldAnimate = false;
+
+    // ===== 地政總署 3D 實景串流（短視距高畫質調校：近景清、遠景零浪費！）=====
+    let activeTileset = null;
+    const badgeEl = document.getElementById('stream-badge');
+    const diagEl = document.getElementById('diag-log');
+
+    function updateStreamStatus(text, cls = '') {
+      badgeEl.textContent = text;
+      badgeEl.className = cls;
+      diagEl.textContent = text;
+    }
+
+    async function loadLandsDTileset(url) {
+      if (activeTileset) {
+        viewer.scene.primitives.remove(activeTileset);
+        activeTileset = null;
+      }
+      updateStreamStatus('⏳ 連接地政總署高質 3D 實景...');
+
+      try {
+        const tileset = await Cesium.Cesium3DTileset.fromUrl(url, {
+          maximumScreenSpaceError: state.sse,          // 預設 SSE 14：大幅提升近景屋邨清晰度！
+          cacheBytes: 96 * 1024 * 1024,                // 96MB 安全上限，夠裝高清近景又唔彈 Chrome
+          maximumCacheOverflowBytes: 32 * 1024 * 1024,
+          dynamicScreenSpaceError: true,
+          dynamicScreenSpaceErrorDensity: 0.0022,      // 放寬衰減密度：確保眼前 150m 屋邨保持清晰！
+          dynamicScreenSpaceErrorFactor: 4.5,
+          dynamicScreenSpaceErrorHeightFalloff: 0.25,
+          foveatedScreenSpaceError: true,
+          foveatedConeSize: 0.35,                      // 視野中央 35% 優先載入最高清外牆！
+          loadSiblings: false,
+          preferLeaves: true,                          // 優先直達清晰細節層，減少過渡期蒙查查！
+          preloadWhenHidden: false,
+          preloadFlightDestinations: false,
+          skipLevelOfDetail: true,
+          baseScreenSpaceError: 512,
+          skipScreenSpaceErrorFactor: 12,
+          skipLevels: 1,
+          cullWithChildrenBounds: true,
+          cullRequestsWhileMoving: true,
+          cullRequestsWhileMovingMultiplier: 70.0
+        });
+
+        tileset.tileLoad.addEventListener(() => {
+          state.newlySampledCount = Math.max(state.newlySampledCount, 1);
+        });
+
+        viewer.scene.primitives.add(tileset);
+        activeTileset = tileset;
+        updateStreamStatus(`✅ 高清實景就緒（SSE ${state.sse}）`, 'ok');
+      } catch (err) {
+        updateStreamStatus(`⚠️ 3D 串流失敗：${String(err?.message || err).slice(0, 65)}`, 'err');
+      }
+    }
+
+    // ===== 輕盈半透明「42C / X42C 導引箭咀光帶」貼圖（唔遮真馬路、零重疊！）=====
+    function createGuideRibbonDataUrl(routeNo) {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 128, 128);
+      const is42c = (routeNo === '42C');
+      // 柔和半透明紅／藍光帶核心（邊緣羽化透出真實馬路！）
+      const g = ctx.createLinearGradient(0, 0, 128, 0);
+      g.addColorStop(0.0,  is42c ? 'rgba(239,68,68,0.0)'  : 'rgba(29,155,240,0.0)');
+      g.addColorStop(0.22, is42c ? 'rgba(239,68,68,0.62)' : 'rgba(29,155,240,0.65)');
+      g.addColorStop(0.50, is42c ? 'rgba(255,90,95,0.78)' : 'rgba(56,189,248,0.80)');
+      g.addColorStop(0.78, is42c ? 'rgba(239,68,68,0.62)' : 'rgba(29,155,240,0.65)');
+      g.addColorStop(1.0,  is42c ? 'rgba(239,68,68,0.0)'  : 'rgba(29,155,240,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+
+      // 清晰向前白色導引箭咀（指向 Canvas 頂部 = WebGL V=1 前進方向！）
+      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(36, 84);
+      ctx.lineTo(64, 42);
+      ctx.lineTo(92, 84);
+      ctx.stroke();
+
+      return c.toDataURL('image/png');
+    }
+    const guideDataUrls = {
+      '42C':  createGuideRibbonDataUrl('42C'),
+      'X42C': createGuideRibbonDataUrl('X42C')
+    };
+
+    // ===== 無形平滑路軌管理 ＋ 輕盈導引光帶 ＋ 巴士站標記 ＋ 3D 紅綠燈 =====
+    let guideRibbonPrim = null;
+    let stopMarkerPrim = null;
+    let tlPolePrim = null;
+    let stopLabelEntities = [];
+
+    const tlBulbCollection = viewer.scene.primitives.add(new Cesium.PointPrimitiveCollection());
+    let tlBulbRecords = [];
+
+    function getHeightExcludeList() {
+      const list = busParts.map(p => p.primitive);
+      if (glbBusModel) list.push(glbBusModel);
+      if (guideRibbonPrim) list.push(guideRibbonPrim);
+      if (stopMarkerPrim) list.push(stopMarkerPrim);
+      if (tlPolePrim) list.push(tlPolePrim);
+      return list;
+    }
+
+    // 純粹向地政 3D 實景採樣路面最低點（globe 永久關閉，絕不誤讀 0m、絕不困死長安於 70m！）
+    function probeRealRoadAlt(lat, lng, heading, exclude) {
+      if (!activeTileset) return undefined;
+      const pL = offsetLatLng(lat, lng, heading - Math.PI / 2, 2.6);
+      const pR = offsetLatLng(lat, lng, heading + Math.PI / 2, 2.6);
+      const pts = [[lng, lat], [pL.lng, pL.lat], [pR.lng, pR.lat]];
+      let minH = Infinity;
+      for (const [plng, plat] of pts) {
+        const h = viewer.scene.sampleHeight(Cesium.Cartographic.fromDegrees(plng, plat), exclude);
+        // 香港陸地與跨海橋喺 WGS84 高度一般介乎 1.0m ~ 320m
+        if (typeof h === 'number' && !isNaN(h) && h > 0.8 && h < 320) {
+          if (h < minH) minH = h;
+        }
+      }
+      return minH < Infinity ? minH : undefined;
+    }
+
+    function medianOf(arr) {
+      const s = arr.slice().sort((a, b) => a - b);
+      return s[Math.floor(s.length / 2)];
+    }
+
+    // 背景逐點微採樣（每 3 格畫面只量 1 點，徹底零窒機！）
+    function stepIncrementalHeightSample() {
+      const nodes = state.routeNodes;
+      if (nodes.length < 2 || !activeTileset) return;
+
+      const center = state.nearestNodeIdx;
+      const startIdx = Math.max(0, center - WINDOW_BACK);
+      const endIdx   = Math.min(nodes.length - 1, center + WINDOW_AHEAD);
+
+      let targetIdx = -1;
+      for (let d = 0; d <= WINDOW_AHEAD; d++) {
+        const f = center + d;
+        if (f <= endIdx && !nodes[f].sampled) { targetIdx = f; break; }
+        const b = center - d;
+        if (d <= WINDOW_BACK && b >= startIdx && !nodes[b].sampled) { targetIdx = b; break; }
+      }
+      if (targetIdx === -1) {
+        state.sampleCursorOffset++;
+        if (state.sampleCursorOffset > WINDOW_AHEAD) state.sampleCursorOffset = -WINDOW_BACK;
+        const cand = center + state.sampleCursorOffset;
+        if (cand >= startIdx && cand <= endIdx && (performance.now() - nodes[cand].lastSampleMs > 6000)) {
+          targetIdx = cand;
+        }
+      }
+      if (targetIdx === -1) return;
+
+      const n = nodes[targetIdx];
+      const h = probeRealRoadAlt(n.lat, n.lng, n.heading, getHeightExcludeList());
+      n.lastSampleMs = performance.now();
+      if (h !== undefined) {
+        const old = n.rawAlt;
+        // 若新讀數明顯比舊讀數低（代表高清實景方塊載入完，或者擺脫咗樹冠/車頂），直接更新更低真路面！
+        n.hist.push(h);
+        if (n.hist.length > 3) n.hist.shift();
+        n.rawAlt = medianOf(n.hist);
+        n.sampled = true;
+        if (!n.everBuilt || Math.abs(n.rawAlt - old) > 0.25) {
+          state.newlySampledCount++;
+        }
+      }
+    }
+
+    // 更新無形平滑路軌海拔 ＋ 重畫超輕量 42C/X42C 導引光帶與車站紅柱（絕唔起假馬路！）
+    function rebuildInvisibleRailAndGuide() {
+      const nodes = state.routeNodes;
+      if (nodes.length < 2) return;
+
+      const centerIdx = state.nearestNodeIdx;
+      const startIdx = Math.max(0, centerIdx - WINDOW_BACK);
+      const endIdx   = Math.min(nodes.length - 1, centerIdx + WINDOW_AHEAD);
+
+      // 1. 計算「無形平滑路軌」海拔：5 點中位數(踢石化車/樹頂) ＋ 5 點高斯平滑(順滑無顛簸)
+      const rawArr = [];
+      let lastKnown = nodes[centerIdx].sampled
+        ? nodes[centerIdx].rawAlt
+        : estimateFallbackAlt(nodes[centerIdx].lat, nodes[centerIdx].lng);
+
+      for (let i = startIdx; i <= endIdx; i++) {
+        if (nodes[i].sampled) lastKnown = nodes[i].rawAlt;
+        rawArr.push(nodes[i].sampled ? nodes[i].rawAlt : lastKnown);
+      }
+
+      const medArr = rawArr.map((_, idx) => {
+        const win = [];
+        for (let k = -2; k <= 2; k++) win.push(rawArr[Math.max(0, Math.min(rawArr.length - 1, idx + k))]);
+        return medianOf(win);
+      });
+
+      const weights = [0.12, 0.22, 0.32, 0.22, 0.12];
+      for (let idx = 0; idx < medArr.length; idx++) {
+        let smooth = 0;
+        for (let k = -2; k <= 2; k++) {
+          smooth += medArr[Math.max(0, Math.min(medArr.length - 1, idx + k))] * weights[k + 2];
+        }
+        nodes[startIdx + idx].alt = smooth; // 真正貼地平滑海拔（九巴同將來 AI 車共用！）
+        nodes[startIdx + idx].everBuilt = true;
+      }
+
+      // 2. 清理舊導引光帶、車站標記與紅綠燈
+      if (guideRibbonPrim) { viewer.scene.primitives.remove(guideRibbonPrim); guideRibbonPrim = null; }
+      if (stopMarkerPrim)  { viewer.scene.primitives.remove(stopMarkerPrim);  stopMarkerPrim = null; }
+      if (tlPolePrim)      { viewer.scene.primitives.remove(tlPolePrim);      tlPolePrim = null; }
+      tlBulbCollection.removeAll();
+      tlBulbRecords = [];
+      for (const e of stopLabelEntities) viewer.entities.remove(e);
+      stopLabelEntities = [];
+
+      // 3. 繪製超幼半透明 42C/X42C 導引箭咀光帶（1.25m 闊，貼喺左線上面 0.42m，唔遮真馬路！）
+      if (state.showGuide) {
+        const anchor = nodes[centerIdx];
+        const anchorCart = Cesium.Cartesian3.fromDegrees(anchor.lng, anchor.lat, 0);
+        const enuMat = Cesium.Transforms.eastNorthUpToFixedFrame(anchorCart);
+        const invEnu = Cesium.Matrix4.inverse(enuMat, new Cesium.Matrix4());
+
+        const localPts = [];
+        for (let i = startIdx; i <= endIdx; i++) {
+          const n = nodes[i];
+          const leftLane = offsetLatLng(n.lat, n.lng, n.heading - Math.PI / 2, LEFT_LANE_OFF);
+          const worldPt = Cesium.Cartesian3.fromDegrees(leftLane.lng, leftLane.lat, n.alt + 0.42);
+          localPts.push(Cesium.Matrix4.multiplyByPoint(invEnu, worldPt, new Cesium.Cartesian3()));
+        }
+
+        const segDirs = [];
+        for (let k = 0; k < localPts.length - 1; k++) {
+          const dx = localPts[k + 1].x - localPts[k].x;
+          const dy = localPts[k + 1].y - localPts[k].y;
+          const len = Math.hypot(dx, dy) || 1;
+          segDirs.push({ x: dx / len, y: dy / len });
+        }
+
+        const leftPts = [], rightPts = [];
+        const hw = 0.65; // 總闊只得 1.3m，乾淨俐落！
+        for (let k = 0; k < localPts.length; k++) {
+          let tx, ty;
+          if (k === 0) { tx = segDirs[0].x; ty = segDirs[0].y; }
+          else if (k === localPts.length - 1) { tx = segDirs[segDirs.length - 1].x; ty = segDirs[segDirs.length - 1].y; }
+          else { tx = segDirs[k - 1].x + segDirs[k].x; ty = segDirs[k - 1].y + segDirs[k].y; }
+
+          const refD = segDirs[Math.min(k, segDirs.length - 1)];
+          const tLen = Math.hypot(tx, ty);
+          if (tLen < 0.1) { tx = refD.x; ty = refD.y; } else { tx /= tLen; ty /= tLen; }
+
+          const rx = ty, ry = -tx;
+          const p = localPts[k];
+          leftPts.push({ x: p.x - rx * hw, y: p.y - ry * hw, z: p.z });
+          rightPts.push({ x: p.x + rx * hw, y: p.y + ry * hw, z: p.z });
+        }
+
+        const pos = [], norm = [], st = [], idxArr = [];
+        let vOff = 0;
+        for (let k = 0; k < localPts.length - 1; k++) {
+          const l0 = leftPts[k], r0 = rightPts[k], l1 = leftPts[k + 1], r1 = rightPts[k + 1];
+          pos.push(l0.x, l0.y, l0.z,  r0.x, r0.y, r0.z,  r1.x, r1.y, r1.z,  l1.x, l1.y, l1.z);
+          norm.push(0,0,1, 0,0,1, 0,0,1, 0,0,1);
+          st.push(0,0, 1,0, 1,1, 0,1);
+          idxArr.push(vOff, vOff + 1, vOff + 2,  vOff, vOff + 2, vOff + 3);
+          vOff += 4;
+        }
+
+        if (pos.length > 0) {
+          const geom = new Cesium.Geometry({
+            attributes: {
+              position: new Cesium.GeometryAttribute({ componentDatatype: Cesium.ComponentDatatype.DOUBLE, componentsPerAttribute: 3, values: new Float64Array(pos) }),
+              normal:   new Cesium.GeometryAttribute({ componentDatatype: Cesium.ComponentDatatype.FLOAT,  componentsPerAttribute: 3, values: new Float32Array(norm) }),
+              st:       new Cesium.GeometryAttribute({ componentDatatype: Cesium.ComponentDatatype.FLOAT,  componentsPerAttribute: 2, values: new Float32Array(st) })
+            },
+            indices: new Uint16Array(idxArr),
+            primitiveType: Cesium.PrimitiveType.TRIANGLES,
+            boundingSphere: Cesium.BoundingSphere.fromVertices(pos)
+          });
+          guideRibbonPrim = new Cesium.Primitive({
+            geometryInstances: new Cesium.GeometryInstance({ geometry: geom }),
+            appearance: new Cesium.MaterialAppearance({
+              material: Cesium.Material.fromType('Image', { image: guideDataUrls[state.route] }),
+              flat: true,
+              faceForward: true,
+              translucent: true
+            }),
+            modelMatrix: enuMat,
+            asynchronous: false
+          });
+          viewer.scene.primitives.add(guideRibbonPrim);
+        }
+      }
+
+      // 4. 沿途輕量 3D 香港黑白間條紅綠燈（可喺設定隨時開關）
+      if (state.showTrafficLights) {
+        const tlInstances = [];
+        for (let i = startIdx; i <= endIdx; i++) {
+          if (i < 5 || i % 26 !== 0) continue;
+          const n = nodes[i];
+          if (n.lng > 114.111 && n.lng < 114.118) continue; // 避開跨海大橋正中
+
+          const polePos = offsetLatLng(n.lat, n.lng, n.heading - Math.PI / 2, 4.4);
+          const hprTL = new Cesium.HeadingPitchRoll(n.heading - Math.PI / 2, 0, 0);
+
+          for (let seg = 0; seg < 6; seg++) {
+            const pCart = Cesium.Cartesian3.fromDegrees(polePos.lng, polePos.lat, n.alt + 0.30 + seg * 0.60);
+            tlInstances.push(new Cesium.GeometryInstance({
+              geometry: Cesium.BoxGeometry.fromDimensions({
+                dimensions: new Cesium.Cartesian3(0.22, 0.22, 0.60),
+                vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT
+              }),
+              modelMatrix: Cesium.Transforms.headingPitchRollToFixedFrame(pCart, hprTL),
+              attributes: {
+                color: Cesium.ColorGeometryInstanceAttribute.fromColor(
+                  Cesium.Color.fromCssColorString(seg % 2 === 0 ? '#111827' : '#f8fafc')
+                )
+              }
+            }));
+          }
+          const boxCart = Cesium.Cartesian3.fromDegrees(polePos.lng, polePos.lat, n.alt + 4.15);
+          tlInstances.push(new Cesium.GeometryInstance({
+            geometry: Cesium.BoxGeometry.fromDimensions({
+              dimensions: new Cesium.Cartesian3(0.34, 0.48, 1.36),
+              vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT
+            }),
+            modelMatrix: Cesium.Transforms.headingPitchRollToFixedFrame(boxCart, hprTL),
+            attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString('#0f172a')) }
+          }));
+
+          const facePos = offsetLatLng(polePos.lat, polePos.lng, n.heading + Math.PI, 0.24);
+          const bulbScale = new Cesium.NearFarScalar(15, 1.35, 220, 0.35);
+          const rPt = tlBulbCollection.add({ position: Cesium.Cartesian3.fromDegrees(facePos.lng, facePos.lat, n.alt + 4.55), pixelSize: 9, color: Cesium.Color.DARKRED, scaleByDistance: bulbScale });
+          const aPt = tlBulbCollection.add({ position: Cesium.Cartesian3.fromDegrees(facePos.lng, facePos.lat, n.alt + 4.15), pixelSize: 9, color: Cesium.Color.fromCssColorString('#3a2500'), scaleByDistance: bulbScale });
+          const gPt = tlBulbCollection.add({ position: Cesium.Cartesian3.fromDegrees(facePos.lng, facePos.lat, n.alt + 3.75), pixelSize: 9, color: Cesium.Color.LIME, scaleByDistance: bulbScale });
+          tlBulbRecords.push({ rPt, aPt, gPt, phaseOffset: ((i / 26) % 2) * 12.0 });
+        }
+        if (tlInstances.length > 0) {
+          tlPolePrim = new Cesium.Primitive({
+            geometryInstances: tlInstances,
+            appearance: new Cesium.PerInstanceColorAppearance({ flat: true, translucent: false }),
+            asynchronous: false
+          });
+          viewer.scene.primitives.add(tlPolePrim);
+        }
+      }
+
+      // 5. 巴士站標記：清爽黃色泊車線框＋立體九巴紅柱＋鎖高中文站名
+      const bayInstances = [];
+      for (let sIdx = 0; sIdx < state.stops.length; sIdx++) {
+        const s = state.stops[sIdx];
+        if (s.nodeIdx < startIdx || s.nodeIdx > endIdx) continue;
+        const n = nodes[s.nodeIdx];
+        const stopAlt = n.alt;
+        const isNext = (sIdx === state.stopIndex);
+
+        const bayCenter = s.pinned
+          ? { lat: s.roadLat, lng: s.roadLng }
+          : offsetLatLng(n.lat, n.lng, n.heading - Math.PI / 2, LEFT_LANE_OFF);
+        const polePos = offsetLatLng(bayCenter.lat, bayCenter.lng, s.roadHeading - Math.PI / 2, 2.3);
+
+        const bayCart = Cesium.Cartesian3.fromDegrees(bayCenter.lng, bayCenter.lat, stopAlt + 0.35);
+        const bayMat = Cesium.Transforms.headingPitchRollToFixedFrame(bayCart, new Cesium.HeadingPitchRoll(s.roadHeading - Math.PI / 2, 0, 0));
+        bayInstances.push(new Cesium.GeometryInstance({
+          geometry: Cesium.BoxGeometry.fromDimensions({
+            dimensions: new Cesium.Cartesian3(12.5, 2.7, 0.06),
+            vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT
+          }),
+          modelMatrix: bayMat,
+          attributes: {
+            color: Cesium.ColorGeometryInstanceAttribute.fromColor(
+              Cesium.Color.fromCssColorString(isNext ? '#facc15' : '#eab308').withAlpha(0.72)
+            )
+          }
+        }));
+
+        const poleCart = Cesium.Cartesian3.fromDegrees(polePos.lng, polePos.lat, stopAlt + 1.85);
+        const poleMat = Cesium.Transforms.headingPitchRollToFixedFrame(poleCart, new Cesium.HeadingPitchRoll(s.roadHeading - Math.PI / 2, 0, 0));
+        bayInstances.push(new Cesium.GeometryInstance({
+          geometry: Cesium.BoxGeometry.fromDimensions({
+            dimensions: new Cesium.Cartesian3(0.36, 0.36, 3.6),
+            vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT
+          }),
+          modelMatrix: poleMat,
+          attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString('#dc2626')) }
+        }));
+
+        const lbl = viewer.entities.add({
+          position: Cesium.Cartesian3.fromDegrees(polePos.lng, polePos.lat, stopAlt + 5.8),
+          label: {
+            text: (isNext ? '▶ ' : '') + `🚌 ${s.name_tc}` + (s.pinned ? ' 📍' : ''),
+            font: isNext ? 'bold 14px sans-serif' : 'bold 11.5px sans-serif',
+            fillColor: isNext ? Cesium.Color.YELLOW : Cesium.Color.WHITE,
+            outlineColor: Cesium.Color.BLACK,
+            outlineWidth: 4,
+            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+            verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+            disableDepthTestDistance: 100
+          }
+        });
+        stopLabelEntities.push(lbl);
+      }
+
+      if (bayInstances.length > 0) {
+        stopMarkerPrim = new Cesium.Primitive({
+          geometryInstances: bayInstances,
+          appearance: new Cesium.PerInstanceColorAppearance({ flat: true, translucent: true }),
+          asynchronous: false
+        });
+        viewer.scene.primitives.add(stopMarkerPrim);
+      }
+
+      state.lastGuideCenterIdx = centerIdx;
+      state.lastGuideBuildMs = performance.now();
+      state.newlySampledCount = 0;
+    }
+
+    // 3D 香港紅綠燈循環更新
+    const TL_RED_ON  = Cesium.Color.fromCssColorString('#ff2424');
+    const TL_RED_OFF = Cesium.Color.fromCssColorString('#360808');
+    const TL_AMB_ON  = Cesium.Color.fromCssColorString('#ffbe00');
+    const TL_AMB_OFF = Cesium.Color.fromCssColorString('#382400');
+    const TL_GRN_ON  = Cesium.Color.fromCssColorString('#22ff55');
+    const TL_GRN_OFF = Cesium.Color.fromCssColorString('#083315');
+
+    function updateTrafficLightBulbs(nowSec) {
+      for (const rec of tlBulbRecords) {
+        const c = (nowSec + rec.phaseOffset) % 24.0;
+        if (c < 11.0)      { rec.rPt.color = TL_RED_OFF; rec.aPt.color = TL_AMB_OFF; rec.gPt.color = TL_GRN_ON; }
+        else if (c < 13.5) { rec.rPt.color = TL_RED_OFF; rec.aPt.color = TL_AMB_ON;  rec.gPt.color = TL_GRN_OFF; }
+        else if (c < 22.5) { rec.rPt.color = TL_RED_ON;  rec.aPt.color = TL_AMB_OFF; rec.gPt.color = TL_GRN_OFF; }
+        else               { rec.rPt.color = TL_RED_ON;  rec.aPt.color = TL_AMB_ON;  rec.gPt.color = TL_GRN_OFF; }
+      }
+    }
+
+    // ===== 12.8 米精細紅巴（自動支援 bus.glb！）=====
+    const busParts = [];
+    let glbBusModel = null;
+
+    function addBusBox(dx, dy, dz, ox, oy, oz, cssColor) {
+      const geom = Cesium.BoxGeometry.fromDimensions({
+        dimensions: new Cesium.Cartesian3(dx, dy, dz),
+        vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT
+      });
+      const prim = new Cesium.Primitive({
+        geometryInstances: new Cesium.GeometryInstance({
+          geometry: geom,
+          attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString(cssColor)) }
+        }),
+        appearance: new Cesium.PerInstanceColorAppearance({ flat: false, translucent: false }),
+        asynchronous: false
+      });
+      viewer.scene.primitives.add(prim);
+      busParts.push({ primitive: prim, localMat: Cesium.Matrix4.fromTranslation(new Cesium.Cartesian3(ox, oy, oz)) });
+    }
+
+    addBusBox(12.8,  2.55, 3.60,  0,     0, 2.38, '#c8102e');
+    addBusBox(12.74, 2.58, 0.54,  0,     0, 0.56, '#1e222b');
+    addBusBox(12.84, 2.59, 0.12,  0,     0, 2.26, '#d8dee6');
+    addBusBox(12.55, 2.48, 0.20,  0,     0, 4.28, '#d8dee6');
+    addBusBox(6.20,  1.76, 0.28,  0.30,  0, 4.50, '#cbd5e1');
+    addBusBox(12.15, 2.59, 1.04,  0,     0, 3.36, '#0f172a');
+    addBusBox(11.40, 2.59, 0.94,  0.10,  0, 1.68, '#0f172a');
+    addBusBox(0.10,  2.10, 0.90, -6.41,  0, 3.45, '#0f172a');
+    addBusBox(0.10,  1.88, 0.42,  6.41,  0, 2.56, '#ffaa00');
+    addBusBox(0.10,  1.35, 0.36, -6.41,  0, 2.66, '#ffaa00');
+    addBusBox(0.10,  1.92, 0.68, -6.41,  0, 1.48, '#1e293b');
+    addBusBox(0.10,  0.72, 0.18, -6.42,  0, 0.90, '#facc15');
+    addBusBox(0.12,  2.58, 0.24, -6.42,  0, 0.54, '#d8dee6');
+    addBusBox(0.12,  0.22, 0.38, -6.42, -1.06, 1.38, '#ef4444');
+    addBusBox(0.12,  0.22, 0.38, -6.42,  1.06, 1.38, '#ef4444');
+    addBusBox(0.12,  0.22, 0.22, -6.42, -1.06, 1.06, '#f59e0b');
+    addBusBox(0.12,  0.22, 0.22, -6.42,  1.06, 1.06, '#f59e0b');
+
+    (async () => {
+      try {
+        const res = await fetch('./bus.glb', { method: 'HEAD' });
+        if (!res.ok) return;
+        const m = await Cesium.Model.fromGltfAsync({ url: './bus.glb', scale: 1.0 });
+        viewer.scene.primitives.add(m);
+        glbBusModel = m;
+        state.usingGlb = true;
+        busParts.forEach(p => { p.primitive.show = false; });
+        showToast('✅ 已自動換上真實 bus.glb 模型！');
+      } catch (_) {}
+    })();
+
+    // ===== 讀取九巴官方 API ＋ OSRM 真實走線 ＋ 左線吸路對位 =====
+    let allKmbRoutesCache = null;
+
+    function buildResampledNodes(lineGps) {
+      const nodes = [];
+      let totalDist = 0;
+      const pushNode = (lat, lng, dist) => {
+        const fbAlt = estimateFallbackAlt(lat, lng);
+        nodes.push({ lat, lng, dist, heading: 0, rawAlt: fbAlt, alt: fbAlt, hist: [], sampled: false, everBuilt: false, lastSampleMs: 0 });
+      };
+      pushNode(lineGps[0][0], lineGps[0][1], 0);
+
+      for (let i = 0; i < lineGps.length - 1; i++) {
+        const [lat0, lng0] = lineGps[i], [lat1, lng1] = lineGps[i + 1];
+        const segLen = gpsMeters(lat0, lng0, lat1, lng1);
+        if (segLen < 0.5) continue;
+        const steps = Math.max(1, Math.round(segLen / RESAMPLE_STEP));
+        for (let s = 1; s <= steps; s++) {
+          const t = s / steps;
+          totalDist += segLen / steps;
+          pushNode(lat0 + (lat1 - lat0) * t, lng0 + (lng1 - lng0) * t, totalDist);
+        }
+      }
+
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i];
+        const b = nodes[Math.min(i + 2, nodes.length - 1)];
+        const prev = nodes[Math.max(i - 2, 0)];
+        const pFrom = (b !== a) ? a : prev;
+        const pTo   = (b !== a) ? b : a;
+        const dN = (pTo.lat - pFrom.lat) * 111320;
+        const dE = (pTo.lng - pFrom.lng) * 111320 * Math.cos(a.lat * Math.PI / 180);
+        a.heading = Math.atan2(dE, dN);
+      }
+      return nodes;
+    }
+
+    function snapStopsToRoad(routeNo, stops, nodes, legDists) {
+      let cumDist = 0, monoMinIdx = 0;
+      return stops.map((st, idx) => {
+        if (idx > 0 && legDists && legDists[idx - 1]) cumDist += legDists[idx - 1];
+        let bestIdx = monoMinIdx, bestScore = 1e9;
+        for (let i = monoMinIdx; i < nodes.length; i++) {
+          if (legDists && legDists.length && Math.abs(nodes[i].dist - cumDist) > 480) continue;
+          const d = gpsMeters(st.lat, st.lng, nodes[i].lat, nodes[i].lng);
+          if (d < bestScore) { bestScore = d; bestIdx = i; }
+        }
+        if (bestScore > 250) {
+          for (let i = monoMinIdx; i < nodes.length; i++) {
+            const d = gpsMeters(st.lat, st.lng, nodes[i].lat, nodes[i].lng);
+            if (d < bestScore) { bestScore = d; bestIdx = i; }
+          }
+        }
+        monoMinIdx = bestIdx;
+        const n = nodes[bestIdx];
+        const leftLane = offsetLatLng(n.lat, n.lng, n.heading - Math.PI / 2, LEFT_LANE_OFF);
+
+        const pin = userStopPins[`${routeNo}_${idx}`];
+        if (pin) {
+          return {
+            name_tc: st.name_tc, lat: st.lat, lng: st.lng,
+            nodeIdx: Math.min(nodes.length - 1, Math.max(0, pin.nodeIdx ?? bestIdx)),
+            roadLat: pin.lat, roadLng: pin.lng, roadHeading: pin.heading, pinned: true
+          };
+        }
+        return {
+          name_tc: st.name_tc, lat: st.lat, lng: st.lng,
+          nodeIdx: bestIdx, roadLat: leftLane.lat, roadLng: leftLane.lng, roadHeading: n.heading, pinned: false
+        };
+      });
+    }
+
+    async function fetchRoutePack(routeNo) {
+      if (state.routeCache[routeNo]) return state.routeCache[routeNo];
+      document.getElementById('led-stop').textContent = `載入九巴官方 ${routeNo} 真實路線...`;
+
+      let rawStops = FALLBACK_STOPS[routeNo];
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 7000);
+        if (!allKmbRoutesCache) {
+          const res = await fetch('https://data.etabus.gov.hk/v1/transport/kmb/route/', { signal: ctrl.signal });
+          const j = await res.json();
+          allKmbRoutesCache = j.data || [];
+        }
+        const cands = allKmbRoutesCache.filter(r => r.route === routeNo && r.orig_tc.includes('長亨'));
+        const picked = cands.find(r => r.service_type === '1') || cands[0];
+        if (picked) {
+          const dir = picked.bound === 'O' ? 'outbound' : 'inbound';
+          const rsRes = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/route-stop/${routeNo}/${dir}/${picked.service_type}`, { signal: ctrl.signal });
+          const rsJson = await rsRes.json();
+          const rows = (rsJson.data || []).sort((a, b) => Number(a.seq) - Number(b.seq));
+          rawStops = await Promise.all(rows.map(async row => {
+            const sr = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/stop/${row.stop}`, { signal: ctrl.signal });
+            const sj = await sr.json();
+            return { name_tc: sj.data.name_tc, lat: parseFloat(sj.data.lat), lng: parseFloat(sj.data.long) };
+          }));
+        }
+        clearTimeout(t);
+      } catch (_) {}
+
+      let lineGps = rawStops.map(s => [s.lat, s.lng]);
+      let legDists = [];
+      try {
+        const coordStr = rawStops.map(s => `${s.lng.toFixed(5)},${s.lat.toFixed(5)}`).join(';');
+        const oRes = await fetch(`https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`);
+        if (oRes.ok) {
+          const oj = await oRes.json();
+          const r0 = oj.routes?.[0];
+          if (r0?.geometry?.coordinates?.length > 2) {
+            lineGps = r0.geometry.coordinates.map(c => [c[1], c[0]]);
+            legDists = (r0.legs || []).map(l => l.distance || 0);
+          }
+        }
+      } catch (_) {}
+
+      const nodes = buildResampledNodes(lineGps);
+      const stops = snapStopsToRoad(routeNo, rawStops, nodes, legDists);
+      const pack = { stops, nodes };
+      state.routeCache[routeNo] = pack;
+      return pack;
+    }
+
+    async function switchRoute(routeNo) {
+      state.route = routeNo;
+      document.getElementById('btn-42c').className = 'hud-btn' + (routeNo === '42C' ? ' active-42c' : '');
+      document.getElementById('btn-x42c').className = 'hud-btn' + (routeNo === 'X42C' ? ' active-x42c' : '');
+
+      const pack = await fetchRoutePack(routeNo);
+      state.stops = pack.stops;
+      state.routeNodes = pack.nodes;
+      placeBusAtStop(0);
+      showToast(`已切換 ${routeNo}（純淨高清實景＋無形平滑路軌就緒）`);
+    }
+
+    function placeBusAtStop(idx) {
+      if (!state.stops.length) return;
+      const i = Math.max(0, Math.min(idx, state.stops.length - 1));
+      const st = state.stops[i];
+      state.nearestNodeIdx = st.nodeIdx;
+      state.lat = st.roadLat;
+      state.lng = st.roadLng;
+      state.heading = st.roadHeading;
+      state.pitch = 0;
+      state.speed = 0;
+      state.steer = 0;
+      state.doorsOpen = false;
+      document.getElementById('btn-door').textContent = '🚪 開關車門';
+
+      state.stopIndex = Math.min(i + 1, state.stops.length - 1);
+
+      // 瞬移時即時採樣腳下 5 點（若新區實景方塊未到，過 1.5 秒待清晰化再自動貼實路面！）
+      const ex = getHeightExcludeList();
+      for (let d = -2; d <= 2; d++) {
+        const k = Math.max(0, Math.min(state.routeNodes.length - 1, st.nodeIdx + d));
+        const n = state.routeNodes[k];
+        const h = probeRealRoadAlt(n.lat, n.lng, n.heading, ex);
+        if (h !== undefined) {
+          n.hist = [h]; n.rawAlt = h; n.sampled = true; n.lastSampleMs = performance.now();
+        }
+      }
+      rebuildInvisibleRailAndGuide();
+      state.alt = state.routeNodes[st.nodeIdx].alt;
+
+      // 延遲微校準：等新跳到嗰區嘅高清屋邨方塊下載完，自動將海拔微修到最準
+      const targetStopIdx = st.nodeIdx;
+      setTimeout(() => {
+        if (Math.abs(state.nearestNodeIdx - targetStopIdx) < 12) {
+          for (let d = -4; d <= 6; d++) {
+            const k = Math.max(0, Math.min(state.routeNodes.length - 1, targetStopIdx + d));
+            state.routeNodes[k].sampled = false;
+          }
+          state.newlySampledCount = 4;
+        }
+      }, 1500);
+
+      if (state.camMode === 2) {
+        viewer.camera.setView({
+          destination: Cesium.Cartesian3.fromDegrees(state.lng - 0.001, state.lat - 0.001, state.alt + 100),
+          orientation: { heading: Cesium.Math.toRadians(45), pitch: Cesium.Math.toRadians(-35), roll: 0 }
+        });
+      }
+      showToast(`🚌 已移至：${st.name_tc}`);
+    }
+
+    function pinCurrentStopLocation() {
+      if (!state.stops.length) return;
+      const nextSt = state.stops[state.stopIndex];
+      const prevIdx = Math.max(0, state.stopIndex - 1);
+      const prevSt = state.stops[prevIdx];
+      const dNext = gpsMeters(state.lat, state.lng, nextSt.roadLat, nextSt.roadLng);
+      const dPrev = gpsMeters(state.lat, state.lng, prevSt.roadLat, prevSt.roadLng);
+      const targetIdx = dNext <= dPrev ? state.stopIndex : prevIdx;
+      const st = state.stops[targetIdx];
+
+      st.roadLat = state.lat; st.roadLng = state.lng; st.roadHeading = state.heading;
+      st.nodeIdx = state.nearestNodeIdx; st.pinned = true;
+
+      userStopPins[`${state.route}_${targetIdx}`] = {
+        lat: state.lat, lng: state.lng, heading: state.heading, nodeIdx: state.nearestNodeIdx
+      };
+      try { localStorage.setItem(STORAGE_KEY_PINS, JSON.stringify(userStopPins)); } catch (_) {}
+      rebuildInvisibleRailAndGuide();
+      showToast(`📍 已將「${st.name_tc}」永久釘正喺目前位置！`, 3200);
+    }
+
+    function toggleDoors() {
+      unlockAudio();
+      if (Math.abs(state.speed) > 0.8) { showToast('架車未停定，唔可以開門！'); return; }
+      state.doorsOpen = !state.doorsOpen;
+      playAirBrake();
+
+      if (state.doorsOpen) {
+        document.getElementById('btn-door').textContent = '🚪 關閉車門';
+        const target = state.stops[state.stopIndex];
+        if (target) {
+          const d = gpsMeters(state.lat, state.lng, target.roadLat, target.roadLng);
+          if (d <= 45) {
+            const boarding = Math.floor(Math.random() * 6) + 2;
+            state.passengers += boarding;
+            playOctopusBeep(Math.min(boarding, 4));
+            showToast(`✅ 埋站成功！上咗 ${boarding} 位乘客（共 ${state.passengers} 人）`);
+            if (state.stopIndex < state.stops.length - 1) {
+              state.stopIndex++;
+              rebuildInvisibleRailAndGuide();
+            }
+          } else {
+            showToast('車門已開（跟住黃格標記同地政雷達埋正巴士站先上到客）');
+          }
+        }
+      } else {
+        document.getElementById('btn-door').textContent = '🚪 開關車門';
+        const nextSt = state.stops[state.stopIndex];
+        if (nextSt) announceStop(`下一站係，${nextSt.name_tc}`);
+      }
+    }
+
+    // ===== 右上角 MM2 旋轉雷達（地政總署官方高清平面道路圖＋中文街名）=====
+    const radarCtx = document.getElementById('radar-canvas').getContext('2d');
+    const radarTileCache = new Map();
+    const RADAR_Z = 17;
+
+    function getRadarTile(type, z, x, y) {
+      const key = `${type}_${z}_${x}_${y}`;
+      if (radarTileCache.has(key)) return radarTileCache.get(key);
+      if (radarTileCache.size > 60) radarTileCache.delete(radarTileCache.keys().next().value);
+      const img = new Image(); img.ready = false;
+      img.onload = () => { img.ready = true; };
+      img.src = (type === 'base' ? LANDSD_BASEMAP_URL : LANDSD_LABEL_URL).replace('{z}', z).replace('{x}', x).replace('{y}', y);
+      radarTileCache.set(key, img);
+      return img;
+    }
+
+    function latLngToTileXY(lat, lng, z) {
+      const n = Math.pow(2, z);
+      const tx = ((lng + 180) / 360) * n;
+      const rad = lat * Math.PI / 180;
+      const ty = ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n;
+      return [tx, ty];
+    }
+
+    function drawLandsDRadar() {
+      const W = 210, cx = 105, cy = 105;
+      radarCtx.clearRect(0, 0, W, W);
+      radarCtx.fillStyle = '#dbe4ee';
+      radarCtx.fillRect(0, 0, W, W);
+
+      const [busTx, busTy] = latLngToTileXY(state.lat, state.lng, RADAR_Z);
+      const baseTx = Math.floor(busTx), baseTy = Math.floor(busTy);
+      const busPxX = busTx * 256, busPxY = busTy * 256;
+
+      radarCtx.save();
+      radarCtx.translate(cx, cy);
+      radarCtx.rotate(-state.heading);
+
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const tx = baseTx + dx, ty = baseTy + dy;
+          const drawX = tx * 256 - busPxX, drawY = ty * 256 - busPxY;
+          const bImg = getRadarTile('base', RADAR_Z, tx, ty);
+          if (bImg.ready) radarCtx.drawImage(bImg, drawX, drawY, 256, 256);
+          const lImg = getRadarTile('lbl', RADAR_Z, tx, ty);
+          if (lImg.ready) radarCtx.drawImage(lImg, drawX, drawY, 256, 256);
+        }
+      }
+
+      if (state.routeNodes.length > 1) {
+        radarCtx.strokeStyle = state.route === '42C' ? 'rgba(220,38,38,0.88)' : 'rgba(29,78,216,0.9)';
+        radarCtx.lineWidth = 4.5;
+        radarCtx.beginPath();
+        let started = false;
+        const from = Math.max(0, state.nearestNodeIdx - 22);
+        const to   = Math.min(state.routeNodes.length - 1, state.nearestNodeIdx + 34);
+        for (let i = from; i <= to; i++) {
+          const [ntx, nty] = latLngToTileXY(state.routeNodes[i].lat, state.routeNodes[i].lng, RADAR_Z);
+          const px = ntx * 256 - busPxX, py = nty * 256 - busPxY;
+          if (!started) { radarCtx.moveTo(px, py); started = true; }
+          else radarCtx.lineTo(px, py);
+        }
+        radarCtx.stroke();
+      }
+
+      const target = state.stops[state.stopIndex];
+      if (target) {
+        const [stx, sty] = latLngToTileXY(target.roadLat, target.roadLng, RADAR_Z);
+        let px = stx * 256 - busPxX, py = sty * 256 - busPxY;
+        const d = Math.hypot(px, py);
+        if (d > 90) { px = (px / d) * 90; py = (py / d) * 90; }
+        radarCtx.fillStyle = '#facc15';
+        radarCtx.beginPath(); radarCtx.arc(px, py, 6.8, 0, Math.PI * 2); radarCtx.fill();
+        radarCtx.strokeStyle = '#111'; radarCtx.lineWidth = 2; radarCtx.stroke();
+      }
+      radarCtx.restore();
+
+      radarCtx.fillStyle = '#dc2626'; radarCtx.strokeStyle = '#ffffff'; radarCtx.lineWidth = 2;
+      radarCtx.beginPath();
+      radarCtx.moveTo(cx, cy - 10); radarCtx.lineTo(cx + 8, cy + 8);
+      radarCtx.lineTo(cx, cy + 4);  radarCtx.lineTo(cx - 8, cy + 8);
+      radarCtx.closePath();
+      radarCtx.fill(); radarCtx.stroke();
+    }
+
+    // ===== 主物理、無形平滑貼地與高質流暢渲染迴圈 =====
+    const MAX_SPEED = 70 / 3.6, MAX_REV = -15 / 3.6, WHEELBASE = 6.8, MAX_STEER = 0.54;
+    let lastTime = performance.now(), frameCount = 0, wasBraking = false;
+
+    const wheelWrap = document.getElementById('wheel-wrap');
+    const cockpitOverlay = document.getElementById('cockpit-overlay');
+    const speedEl = document.getElementById('speed-val');
+    const altEl = document.getElementById('alt-val');
+
+    function updateNearestNode() {
+      const nodes = state.routeNodes;
+      if (!nodes.length) return 999;
+      const from = Math.max(0, state.nearestNodeIdx - 18);
+      const to   = Math.min(nodes.length - 1, state.nearestNodeIdx + 26);
+      let bestI = state.nearestNodeIdx, bestD = 1e9;
+      for (let i = from; i <= to; i++) {
+        const d = gpsMeters(state.lat, state.lng, nodes[i].lat, nodes[i].lng);
+        if (d < bestD) { bestD = d; bestI = i; }
+      }
+      if (bestD > 90) {
+        for (let i = 0; i < nodes.length; i += 3) {
+          const d = gpsMeters(state.lat, state.lng, nodes[i].lat, nodes[i].lng);
+          if (d < bestD) { bestD = d; bestI = i; }
+        }
+      }
+      state.nearestNodeIdx = bestI;
+      return bestD;
+    }
+
+    function tick(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      frameCount++;
+
+      // 實時 FPS 計數器（方便你直接睇流暢度！）
+      state.fpsFrames++;
+      if (now - state.fpsLastMs >= 1000) {
+        state.curFps = Math.round((state.fpsFrames * 1000) / (now - state.fpsLastMs));
+        state.fpsFrames = 0;
+        state.fpsLastMs = now;
+      }
+
+      const braking = input.brake && state.speed > 0.25;
+      if (wasBraking && Math.abs(state.speed) < 0.2) playAirBrake();
+      wasBraking = braking;
+
+      if (state.doorsOpen) {
+        state.speed *= Math.max(0, 1 - 7 * dt);
+      } else {
+        if (input.gas) state.speed += 4.3 * dt;
+        else if (input.brake) state.speed -= (state.speed > 0.2 ? 9.5 : 3.0) * dt;
+        else {
+          const drag = 1.7 * dt;
+          if (Math.abs(state.speed) <= drag) state.speed = 0;
+          else state.speed -= Math.sign(state.speed) * drag;
+        }
+      }
+      state.speed = Math.max(MAX_REV, Math.min(MAX_SPEED, state.speed));
+
+      const targetSteer = (input.right ? MAX_STEER : 0) - (input.left ? MAX_STEER : 0);
+      state.steer += (targetSteer - state.steer) * Math.min(1, 8.2 * dt);
+
+      if (Math.abs(state.speed) > 0.04) {
+        state.heading += (state.speed / WHEELBASE) * Math.tan(state.steer) * dt;
+        const dist = state.speed * dt;
+        state.lat += (Math.cos(state.heading) * dist) / 111320;
+        state.lng += (Math.sin(state.heading) * dist) / (111320 * Math.cos(state.lat * Math.PI / 180));
+      }
+
+      const distToRoad = updateNearestNode();
+      const nodes = state.routeNodes;
+
+      // 背景每 3 格只微測 1 點（零窒機！）
+      if (frameCount % 3 === 0) stepIncrementalHeightSample();
+
+      if (nodes.length > 1) {
+        const movedFar = Math.abs(state.nearestNodeIdx - state.lastGuideCenterIdx) >= 9;
+        const batchReady = state.newlySampledCount >= 4 && (now - state.lastGuideBuildMs > 1400);
+        const gentleReady = state.newlySampledCount > 0 && (now - state.lastGuideBuildMs > 2800);
+        if (movedFar || batchReady || gentleReady) rebuildInvisibleRailAndGuide();
+      }
+
+      // 緊貼「無形平滑路軌」滑行（完全零彈床、零震動！）
+      if (nodes.length > 1 && distToRoad <= 26) {
+        const curN = nodes[state.nearestNodeIdx];
+        const nextN = nodes[Math.min(nodes.length - 1, state.nearestNodeIdx + 1)];
+        const prevN = nodes[Math.max(0, state.nearestNodeIdx - 1)];
+        // 車轆離實景平滑面僅 0.14m，睇落穩穩踩實真香港馬路！
+        const targetAlt = curN.alt + 0.14;
+        state.alt += (targetAlt - state.alt) * Math.min(1, 9.0 * dt);
+
+        const segD = Math.max(4, gpsMeters(prevN.lat, prevN.lng, nextN.lat, nextN.lng));
+        const alignSign = Math.cos(state.heading - curN.heading) >= 0 ? 1 : -1;
+        const slope = ((nextN.alt - prevN.alt) / segD) * alignSign;
+        const targetPitch = Math.max(-0.16, Math.min(0.16, Math.atan(slope)));
+        state.pitch += (targetPitch - state.pitch) * Math.min(1, 5.5 * dt);
+      } else if (frameCount % 10 === 0) {
+        const h = probeRealRoadAlt(state.lat, state.lng, state.heading, getHeightExcludeList());
+        if (h !== undefined) {
+          const diff = (h + 0.16) - state.alt;
+          if (diff > -6 && diff < 2.2) state.alt += diff * 0.25;
+        }
+        state.pitch *= 0.92;
+      }
+
+      // 更新 3D 九巴與鏡頭
+      const busCart = Cesium.Cartesian3.fromDegrees(state.lng, state.lat, state.alt);
+      const hpr = new Cesium.HeadingPitchRoll(state.heading - Math.PI / 2, -state.pitch, 0);
+      const busFrame = Cesium.Transforms.headingPitchRollToFixedFrame(busCart, hpr);
+
+      const showExterior = (state.camMode !== 1);
+      if (state.usingGlb && glbBusModel) {
+        glbBusModel.show = showExterior;
+        glbBusModel.modelMatrix = busFrame;
+      } else {
+        for (const p of busParts) {
+          p.primitive.show = showExterior;
+          Cesium.Matrix4.multiply(busFrame, p.localMat, p.primitive.modelMatrix);
+        }
+      }
+
+      if (state.camMode === 1) {
+        cockpitOverlay.classList.add('active');
+        wheelWrap.style.transform = `rotate(${((state.steer / MAX_STEER) * 135).toFixed(1)}deg)`;
+      } else {
+        cockpitOverlay.classList.remove('active');
+      }
+
+      if (state.camMode === 2) {
+        viewer.camera.frustum.near = 1.0;
+        viewer.camera.frustum.far = 1400.0;
+        viewer.scene.screenSpaceCameraController.enableInputs = true;
+      } else {
+        viewer.camera.frustum.near = 0.5;
+        viewer.camera.frustum.far = state.viewDist;
+        viewer.scene.screenSpaceCameraController.enableInputs = false;
+
+        const eyeLocal = state.camMode === 0
+          ? new Cesium.Cartesian3(-15.5, 0, 5.8)
+          : new Cesium.Cartesian3(5.3, -0.62, 2.25);
+        const lookLocal = state.camMode === 0
+          ? new Cesium.Cartesian3(18.0, 0, 2.3)
+          : new Cesium.Cartesian3(36.0, -0.62, 1.85);
+
+        const eyeW = Cesium.Matrix4.multiplyByPoint(busFrame, eyeLocal, new Cesium.Cartesian3());
+        const lookW = Cesium.Matrix4.multiplyByPoint(busFrame, lookLocal, new Cesium.Cartesian3());
+        const dirW = Cesium.Cartesian3.normalize(Cesium.Cartesian3.subtract(lookW, eyeW, new Cesium.Cartesian3()), new Cesium.Cartesian3());
+        const upRaw = Cesium.Cartesian3.normalize(eyeW, new Cesium.Cartesian3());
+        const rightW = Cesium.Cartesian3.normalize(Cesium.Cartesian3.cross(dirW, upRaw, new Cesium.Cartesian3()), new Cesium.Cartesian3());
+        const upW = Cesium.Cartesian3.normalize(Cesium.Cartesian3.cross(rightW, dirW, new Cesium.Cartesian3()), new Cesium.Cartesian3());
+
+        viewer.camera.setView({ destination: eyeW, orientation: { direction: dirW, up: upW } });
+      }
+
+      if (frameCount % 12 === 0) updateTrafficLightBulbs(now * 0.001);
+
+      if (frameCount % 30 === 0 && activeTileset && activeTileset.statistics) {
+        const sel = activeTileset.statistics.selected || 0;
+        const req = activeTileset.statistics.numberOfPendingRequests || 0;
+        const reqStr = req > 0 ? `｜清晰化中 ${req}` : '';
+        updateStreamStatus(`✅ ${state.curFps} FPS｜渲染 ${sel} 塊｜SSE ${state.sse}${reqStr}`, 'ok');
+      }
+
+      const kmh = Math.round(Math.abs(state.speed) * 3.6);
+      speedEl.textContent = state.speed < -0.2 ? `R ${kmh}` : String(kmh);
+      speedEl.classList.toggle('limit', kmh >= 69);
+      altEl.textContent = `高:${Math.round(state.alt)}m`;
+
+      const target = state.stops[state.stopIndex];
+      if (target) {
+        const d = Math.round(gpsMeters(state.lat, state.lng, target.roadLat, target.roadLng));
+        document.getElementById('led-stop').textContent = `${state.route} 下一站(${state.stopIndex + 1}/${state.stops.length})：${target.name_tc}`;
+        document.getElementById('led-dist').textContent = d >= 1000 ? `${(d / 1000).toFixed(2)} km` : `${d} m`;
+        document.getElementById('btn-door').classList.toggle('ready', d <= 42 && Math.abs(state.speed) < 0.8 && !state.doorsOpen);
+      }
+
+      if (frameCount % 5 === 0) drawLandsDRadar();
+      requestAnimationFrame(tick);
+    }
+
+    // ===== 觸控與按鈕綁定 =====
+    function bindHold(id, key) {
+      const el = document.getElementById(id);
+      const on = (e) => { e.preventDefault(); unlockAudio(); input[key] = true; el.classList.add('pressed'); };
+      const off = (e) => { e.preventDefault(); input[key] = false; el.classList.remove('pressed'); };
+      el.addEventListener('touchstart', on, { passive: false });
+      el.addEventListener('touchend', off, { passive: false });
+      el.addEventListener('touchcancel', off, { passive: false });
+      el.addEventListener('mousedown', on); el.addEventListener('mouseup', off); el.addEventListener('mouseleave', off);
+    }
+    bindHold('ctrl-gas', 'gas'); bindHold('ctrl-brake', 'brake');
+    bindHold('ctrl-left', 'left'); bindHold('ctrl-right', 'right');
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp','KeyW'].includes(e.code)) input.gas = true;
+      if (['ArrowDown','KeyS'].includes(e.code)) input.brake = true;
+      if (['ArrowLeft','KeyA'].includes(e.code)) input.left = true;
+      if (['ArrowRight','KeyD'].includes(e.code)) input.right = true;
+      if (e.code === 'Space') { e.preventDefault(); toggleDoors(); }
+      if (e.code === 'KeyC') document.getElementById('btn-cam').click();
+    });
+    window.addEventListener('keyup', (e) => {
+      if (['ArrowUp','KeyW'].includes(e.code)) input.gas = false;
+      if (['ArrowDown','KeyS'].includes(e.code)) input.brake = false;
+      if (['ArrowLeft','KeyA'].includes(e.code)) input.left = false;
+      if (['ArrowRight','KeyD'].includes(e.code)) input.right = false;
+    });
+
+    document.getElementById('btn-start').addEventListener('click', () => {
+      unlockAudio();
+      document.getElementById('start-overlay').style.display = 'none';
+      announceStop(`歡迎乘搭九巴${state.route}線純淨高清實景版`);
+    });
+    document.getElementById('btn-42c').addEventListener('click', () => switchRoute('42C'));
+    document.getElementById('btn-x42c').addEventListener('click', () => switchRoute('X42C'));
+    document.getElementById('btn-door').addEventListener('click', toggleDoors);
+    document.getElementById('btn-pin').addEventListener('click', pinCurrentStopLocation);
+
+    document.getElementById('btn-next').addEventListener('click', () => {
+      if (!state.stops.length) return;
+      placeBusAtStop(state.stopIndex);
+    });
+
+    document.getElementById('btn-guide').addEventListener('click', (e) => {
+      state.showGuide = !state.showGuide;
+      e.target.textContent = state.showGuide ? '🛣️光帶:開' : '🛣️光帶:關';
+      rebuildInvisibleRailAndGuide();
+      showToast(state.showGuide ? '已開啟 42C/X42C 半透明箭咀導引光帶' : '已隱藏光帶（純睇 100% 真馬路）');
+    });
+
+    document.getElementById('btn-cam').addEventListener('click', () => {
+      state.camMode = (state.camMode + 1) % 3;
+      const names = ['視角:追尾', '視角:司機位', '視角:自由航拍'];
+      document.getElementById('btn-cam').textContent = names[state.camMode];
+      if (state.camMode === 2) {
+        viewer.camera.setView({
+          destination: Cesium.Cartesian3.fromDegrees(state.lng - 0.001, state.lat - 0.001, state.alt + 100),
+          orientation: { heading: Cesium.Math.toRadians(45), pitch: Cesium.Math.toRadians(-35), roll: 0 }
+        });
+        showToast('自由航拍：可用手指轉圈睇清楚實景屋邨畫質！');
+      } else {
+        showToast(`已切換：${names[state.camMode]}`);
+      }
+    });
+
+    document.querySelectorAll('.jump-chip').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const kw = btn.dataset.kw;
+        let idx = state.stops.findIndex(s => s.name_tc.includes(kw));
+        if (idx === -1 && kw === '青富') {
+          await switchRoute('X42C');
+          idx = state.stops.findIndex(s => s.name_tc.includes('青富'));
+        } else if (idx === -1 && kw === '長安') {
+          await switchRoute('42C');
+          idx = state.stops.findIndex(s => s.name_tc.includes('長安'));
+        }
+        if (idx >= 0) placeBusAtStop(idx);
+        else showToast(`此路線暫無包含「${kw}」之車站`);
+      });
+    });
+
+    // 畫質與設定彈窗控制
+    const urlInput = document.getElementById('url-input');
+    const savedUrl = localStorage.getItem(STORAGE_KEY_URL) || DEFAULT_TILESET_URL;
+    urlInput.value = savedUrl;
+
+    document.getElementById('btn-stream').addEventListener('click', () => document.getElementById('stream-modal').classList.add('open'));
+    document.getElementById('btn-close-stream').addEventListener('click', () => document.getElementById('stream-modal').classList.remove('open'));
+
+    document.querySelectorAll('.q-btn[data-sse]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.q-btn[data-sse]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.sse = Number(btn.dataset.sse);
+        if (activeTileset) activeTileset.maximumScreenSpaceError = state.sse;
+        showToast(`已切換屋邨畫質：SSE ${state.sse}（等待 2 秒清晰化）`);
+      });
+    });
+    document.querySelectorAll('.q-btn[data-res]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.q-btn[data-res]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.resScale = Number(btn.dataset.res);
+        viewer.resolutionScale = state.resScale;
+        showToast(`畫面銳利度已調至：${state.resScale.toFixed(2)}x`);
+      });
+    });
+    document.querySelectorAll('.q-btn[data-dist]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.q-btn[data-dist]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.viewDist = Number(btn.dataset.dist);
+        viewer.scene.fog.density = state.viewDist <= 290 ? 0.0036 : (state.viewDist >= 460 ? 0.0020 : 0.0026);
+        showToast(`外圍留白視距已鎖定：${state.viewDist}m`);
+      });
+    });
+    document.getElementById('btn-toggle-tl').addEventListener('click', (e) => {
+      state.showTrafficLights = !state.showTrafficLights;
+      e.target.classList.toggle('active', state.showTrafficLights);
+      e.target.textContent = state.showTrafficLights ? '🚦 3D 紅綠燈（開）' : '🚦 3D 紅綠燈（關）';
+      rebuildInvisibleRailAndGuide();
+    });
+    document.getElementById('btn-resnap').addEventListener('click', () => {
+      const start = Math.max(0, state.nearestNodeIdx - WINDOW_BACK);
+      const end   = Math.min(state.routeNodes.length - 1, state.nearestNodeIdx + WINDOW_AHEAD);
+      for (let i = start; i <= end; i++) { state.routeNodes[i].sampled = false; state.routeNodes[i].hist = []; }
+      state.newlySampledCount = 5;
+      document.getElementById('stream-modal').classList.remove('open');
+      showToast('📍 正在背景重新校準身邊真實路面高度...');
+    });
+    document.getElementById('btn-clear-pins').addEventListener('click', () => {
+      userStopPins = {}; localStorage.removeItem(STORAGE_KEY_PINS);
+      state.routeCache = {}; switchRoute(state.route);
+      document.getElementById('stream-modal').classList.remove('open');
+      showToast('已清除所有自訂車站釘位');
+    });
+    document.getElementById('btn-apply-url').addEventListener('click', () => {
+      const u = urlInput.value.trim();
+      if (!u) return;
+      localStorage.setItem(STORAGE_KEY_URL, u);
+      loadLandsDTileset(u);
+      document.getElementById('stream-modal').classList.remove('open');
+    });
+
+    // 啟動引擎！
+    (async () => {
+      loadLandsDTileset(savedUrl);
+      await switchRoute('42C');
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
