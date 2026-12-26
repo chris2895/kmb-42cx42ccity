@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>九巴 42C / X42C 真實地圖 3D 模擬器</title>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #121212;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    #map { position: fixed; inset: 0; width: 100%; height: 100%; }
+
+    /* 啟動遮罩（用嚟解鎖手機聲音同報站） */
+    #start-overlay {
+      position: fixed; inset: 0; z-index: 999;
+      background: linear-gradient(160deg, rgba(160,12,30,0.95), rgba(18,18,22,0.97));
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: #fff; text-align: center; padding: 24px;
+    }
+    #start-overlay h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: 1px; }
+    .badge-row { display: flex; gap: 10px; margin-bottom: 14px; }
+    .route-pill {
+      padding: 4px 14px; border-radius: 999px; font-weight: 800; font-size: 16px;
+      border: 2px solid rgba(255,255,255,0.35);
+    }
+    .pill-42c { background: #d61c2a; }
+    .pill-x42c { background: #0066cc; }
+    #start-overlay p { max-width: 420px; font-size: 14px; line-height: 1.6; color: #f0f0f0; margin: 0 0 22px; }
+    #btn-start {
+      background: #ffb703; color: #111; border: none; border-radius: 14px;
+      padding: 15px 38px; font-size: 18px; font-weight: 900; cursor: pointer;
+      box-shadow: 0 6px 20px rgba(255,183,3,0.4);
+    }
+    #btn-start:active { transform: scale(0.96); }
+
+    /* 頂部九巴報站機同工具列 */
+    #top-hud {
+      position: fixed; top: env(safe-area-inset-top, 8px); left: 8px; right: 8px;
+      z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 6px; pointer-events: none;
+    }
+    .hud-group { display: flex; gap: 6px; align-items: center; pointer-events: auto; }
+    .hud-btn {
+      background: rgba(18, 20, 26, 0.86); color: #fff;
+      border: 1px solid rgba(255,255,255,0.22); border-radius: 10px;
+      padding: 7px 11px; font-size: 13px; font-weight: 700; cursor: pointer;
+      backdrop-filter: blur(6px);
+    }
+    .hud-btn.active-42c { background: #d61c2a; border-color: #ff8a92; }
+    .hud-btn.active-x42c { background: #0066cc; border-color: #7cc0ff; }
+    .hud-btn:active { transform: scale(0.94); }
+
+    #led-board {
+      flex: 1 1 220px; min-width: 190px; max-width: 480px;
+      background: #0d0e11; border: 2px solid #333; border-radius: 10px;
+      padding: 6px 12px; color: #ffaa00; pointer-events: auto;
+      box-shadow: inset 0 0 10px rgba(0,0,0,0.9);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    #led-stop { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 6px rgba(255,170,0,0.6); }
+    #led-dist { font-size: 12px; color: #ffd166; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+    /* 直屏提示條（唔會鎖死畫面，可照試） */
+    #portrait-tip {
+      display: none; position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+      z-index: 25; background: rgba(255, 183, 3, 0.92); color: #111;
+      font-size: 12px; font-weight: 800; padding: 5px 12px; border-radius: 999px;
+      pointer-events: none; white-space: nowrap;
+    }
+    @media (orientation: portrait) { #portrait-tip { display: block; } }
+
+    /* 狀態提示浮窗 */
+    #toast {
+      position: fixed; top: 96px; left: 50%; transform: translateX(-50%);
+      z-index: 30; background: rgba(0,0,0,0.82); color: #fff;
+      padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      opacity: 0; transition: opacity 0.25s; pointer-events: none; white-space: nowrap;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    #toast.show { opacity: 1; }
+
+    /* 底部駕駛控制區 */
+    #bottom-hud {
+      position: fixed; bottom: max(12px, env(safe-area-inset-bottom, 12px));
+      left: 12px; right: 12px; z-index: 20;
+      display: flex; align-items: flex-end; justify-content: space-between;
+      pointer-events: none;
+    }
+    .ctrl-cluster { display: flex; gap: 10px; pointer-events: auto; align-items: flex-end; }
+    .drive-btn {
+      width: 68px; height: 68px; border-radius: 18px;
+      background: rgba(20, 22, 28, 0.78); color: #fff;
+      border: 2px solid rgba(255,255,255,0.3);
+      font-size: 24px; font-weight: 900;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      backdrop-filter: blur(4px); touch-action: none;
+    }
+    .drive-btn span { font-size: 11px; font-weight: 700; margin-top: 2px; opacity: 0.9; }
+    .drive-btn.pressed { background: rgba(255, 183, 3, 0.9); color: #111; border-color: #fff; transform: scale(0.94); }
+    .pedal-gas { height: 84px; background: rgba(22, 140, 65, 0.78); border-color: rgba(120,255,165,0.5); }
+    .pedal-brake { height: 74px; background: rgba(190, 30, 45, 0.78); border-color: rgba(255,130,140,0.5); }
+
+    /* 中間儀錶板 */
+    #dash-center {
+      pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    #speed-box {
+      background: rgba(15, 17, 22, 0.88); border: 2px solid rgba(255,255,255,0.22);
+      border-radius: 14px; padding: 6px 14px; color: #fff; text-align: center;
+      min-width: 112px; backdrop-filter: blur(6px);
+    }
+    #speed-val { font-size: 26px; font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; }
+    #speed-val.limit { color: #ff4d4f; }
+    #speed-meta { font-size: 11px; color: #bbb; margin-top: 2px; }
+    #btn-door {
+      background: rgba(35, 40, 50, 0.88); color: #ddd;
+      border: 2px solid rgba(255,255,255,0.25); border-radius: 12px;
+      padding: 8px 14px; font-size: 13px; font-weight: 800; cursor: pointer;
+    }
+    #btn-door.ready {
+      background: #16a34a; color: #fff; border-color: #86efac;
+      animation: pulse 1.1s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0.65); }
+      50% { box-shadow: 0 0 0 10px rgba(34,197,94,0); }
+    }
+
+    /* 之後上載真實 bus.glb 用嘅微調面板 */
+    #debug-panel {
+      display: none; position: fixed; top: 64px; right: 10px; z-index: 40;
+      width: 240px; background: rgba(15,17,22,0.94); color: #fff;
+      border: 1px solid rgba(255,255,255,0.25); border-radius: 12px;
+      padding: 12px; font-size: 12px;
+    }
+    #debug-panel.open { display: block; }
+    #debug-panel label { display: flex; justify-content: space-between; margin-top: 8px; }
+    #debug-panel input[type=range] { width: 100%; margin: 2px 0; }
+    #debug-copy {
+      width: 100%; margin-top: 10px; padding: 7px; border: none; border-radius: 8px;
+      background: #ffb703; color: #111; font-weight: 800; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div id="start-overlay">
+    <div class="badge-row">
+      <span class="route-pill pill-42c">42C 藍田站</span>
+      <span class="route-pill pill-x42c">X42C 油塘</span>
+    </div>
+    <h1>九巴 42C / X42C 網頁模擬器</h1>
+    <p>真實香港 3D 地圖 × 九巴官方開放數據車站 × 70km/h 真實大巴限速。<br>建議將手機打橫遊玩；電腦可用 WASD / 方向鍵駕駛，空白鍵開關車門。</p>
+    <button id="btn-start">埋位開工 🚌</button>
+  </div>
+
+  <div id="top-hud">
+    <div class="hud-group">
+      <button id="btn-42c" class="hud-btn active-42c">42C</button>
+      <button id="btn-x42c" class="hud-btn">X42C</button>
+      <button id="btn-cam" class="hud-btn">視角</button>
+      <button id="btn-next-stop" class="hud-btn">跳下站</button>
+      <button id="btn-reset" class="hud-btn">返總站</button>
+      <button id="btn-debug" class="hud-btn" title="模型微調">🔧</button>
+    </div>
+    <div id="led-board">
+      <div id="led-stop">正在載入九巴官方 42C 站點...</div>
+      <div id="led-dist">-- m</div>
+    </div>
+  </div>
+
+  <div id="portrait-tip">📱 建議將手機打橫，揸大巴視野更闊！</div>
+  <div id="toast">準備開車！</div>
+
+  <div id="debug-panel">
+    <div style="font-weight:800; margin-bottom:4px;">🔧 3D 巴士模型微調（bus.glb 用）</div>
+    <div id="model-status" style="color:#93c5fd; font-size:11px;">目前使用：內置 12.8m 紅巴</div>
+    <label>縮放 Scale <span id="v-scale">1.00</span></label>
+    <input id="r-scale" type="range" min="0.1" max="5" step="0.05" value="1" />
+    <label>水平旋轉 RotY <span id="v-roty">0°</span></label>
+    <input id="r-roty" type="range" min="-180" max="180" step="5" value="0" />
+    <label>離地高度 Y <span id="v-posy">0.00</span></label>
+    <input id="r-posy" type="range" min="-2" max="4" step="0.05" value="0" />
+    <button id="debug-copy">複製校準數值</button>
+  </div>
+
+  <div id="bottom-hud">
+    <div class="ctrl-cluster">
+      <button id="ctrl-left" class="drive-btn">◀<span>左轉</span></button>
+      <button id="ctrl-right" class="drive-btn">▶<span>右轉</span></button>
+    </div>
+
+    <div id="dash-center">
+      <button id="btn-door">🚪 開關車門</button>
+      <div id="speed-box">
+        <div id="speed-val">0</div>
+        <div id="speed-meta">km/h ｜ 客: <span id="pax-val">0</span></div>
+      </div>
+    </div>
+
+    <div class="ctrl-cluster">
+      <button id="ctrl-brake" class="drive-btn pedal-brake">■<span>煞/倒</span></button>
+      <button id="ctrl-gas" class="drive-btn pedal-gas">▲<span>油門</span></button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    // ===== 基本設定與狀態 =====
+    const CHEUNG_HANG = { lng: 114.10035, lat: 22.35472 };
+    const ROUTE_META = {
+      '42C':  { dest: '藍田站',   en: 'LAM TIN STN', color: '#e50914', via: '經: 葵芳/龍翔道' },
+      'X42C': { dest: '油塘',     en: 'YAU TONG',    color: '#0077ff', via: '特快: 青荃橋/荃灣路' }
+    };
+
+    const state = {
+      route: '42C',
+      lng: CHEUNG_HANG.lng,
+      lat: CHEUNG_HANG.lat,
+      heading: 1.9,      // 弧度（0 = 北，順時針）
+      speed: 0,          // m/s
+      steer: 0,          // 弧度
+      doorsOpen: false,
+      passengers: 0,
+      camMode: 0,        // 0: 追尾, 1: 高空, 2: 車頭司機
+      stops: [],
+      stopIndex: 0,
+      cache: {},
+      started: false,
+      usingGlb: false
+    };
+
+    const input = { gas: false, brake: false, left: false, right: false };
+    const modelCfg = { scale: 1, rotYDeg: 0, posY: 0 };
+
+    // ===== 音效系統（純程式碼合成，免額外 MP3）=====
+    let audioCtx = null;
+    function unlockAudio() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playOctopusBeep(count = 1) {
+      if (!audioCtx) return;
+      for (let i = 0; i < count; i++) {
+        const t = audioCtx.currentTime + i * 0.24;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1180, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.exponentialRampToValueAtTime(0.14, t + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(t); osc.stop(t + 0.13);
+      }
+    }
+
+    function playAirBrake() {
+      if (!audioCtx) return;
+      const dur = 0.28;
+      const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * dur, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'highpass'; filter.frequency.value = 2600;
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.07, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      src.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+      src.start();
+    }
+
+    function announceStop(text) {
+      try {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'zh-HK';
+        u.rate = 1.02;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    // ===== 地理計算工具 =====
+    function distMeters(lat1, lng1, lat2, lng2) {
+      const dLat = (lat2 - lat1) * 111320;
+      const dLng = (lng2 - lng1) * 111320 * Math.cos(((lat1 + lat2) / 2) * Math.PI / 180);
+      return Math.hypot(dLat, dLng);
+    }
+
+    function bearingRad(lat1, lng1, lat2, lng2) {
+      const dN = (lat2 - lat1) * 111320;
+      const dE = (lng2 - lng1) * 111320 * Math.cos(lat1 * Math.PI / 180);
+      return Math.atan2(dE, dN);
+    }
+
+    // ===== 建立 Three.js 12.8 米九巴紅巴（含動態發光電牌）=====
+    let ledCanvas, ledCtx, ledTexture, brakeLightMat;
+    const busRoot = new THREE.Group();
+    const customModelHolder = new THREE.Group();
+    busRoot.add(customModelHolder);
+
+    function createLedTexture(routeNo) {
+      if (!ledCanvas) {
+        ledCanvas = document.createElement('canvas');
+        ledCanvas.width = 512; ledCanvas.height = 128;
+        ledCtx = ledCanvas.getContext('2d');
+        ledTexture = new THREE.CanvasTexture(ledCanvas);
+      }
+      const meta = ROUTE_META[routeNo];
+      ledCtx.fillStyle = '#090909';
+      ledCtx.fillRect(0, 0, 512, 128);
+      ledCtx.fillStyle = '#ffae00';
+      ledCtx.font = 'bold 68px sans-serif';
+      ledCtx.textBaseline = 'middle';
+      ledCtx.fillText(routeNo, 18, 66);
+      ledCtx.font = 'bold 46px sans-serif';
+      ledCtx.fillText(meta.dest, 210, 48);
+      ledCtx.font = 'bold 24px sans-serif';
+      ledCtx.fillStyle = '#ffd166';
+      ledCtx.fillText(meta.en, 210, 96);
+      ledTexture.needsUpdate = true;
+      return ledTexture;
+    }
+
+    function buildKmbRedBus() {
+      const group = new THREE.Group();
+      const L = 12.8, W = 2.55, H = 4.35;
+
+      const redMat = new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.35, metalness: 0.25 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0xd8dce2, roughness: 0.45, metalness: 0.3 });
+      const skirtMat = new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.7 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x101824, roughness: 0.12, metalness: 0.85 });
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x181818, roughness: 0.85 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.7, roughness: 0.3 });
+      const headMat = new THREE.MeshBasicMaterial({ color: 0xfff7cc });
+      brakeLightMat = new THREE.MeshBasicMaterial({ color: 0x990000 });
+
+      // 主車身（紅巴）
+      const body = new THREE.Mesh(new THREE.BoxGeometry(W, 3.65, L), redMat);
+      body.position.y = 0.55 + 3.65 / 2;
+      group.add(body);
+
+      // 底部深灰裙腳
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(W + 0.02, 0.45, L - 0.1), skirtMat);
+      skirt.position.y = 0.55;
+      group.add(skirt);
+
+      // 銀色車頂 + 冷氣機槽
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(W - 0.08, 0.18, L - 0.18), roofMat);
+      roof.position.y = H - 0.06;
+      group.add(roof);
+
+      const acUnit = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.26, 6.4), roofMat);
+      acUnit.position.set(0, H + 0.14, -0.3);
+      group.add(acUnit);
+
+      // 兩側上下層車窗
+      const sideUpperWin = new THREE.Mesh(new THREE.BoxGeometry(W + 0.04, 1.05, L - 0.7), glassMat);
+      sideUpperWin.position.y = 3.35;
+      group.add(sideUpperWin);
+
+      const sideLowerWin = new THREE.Mesh(new THREE.BoxGeometry(W + 0.04, 0.95, L - 1.4), glassMat);
+      sideLowerWin.position.y = 1.65;
+      group.add(sideLowerWin);
+
+      // 車頭上下擋風玻璃（車頭向 -Z）
+      const frontUpper = new THREE.Mesh(new THREE.BoxGeometry(W - 0.18, 1.05, 0.08), glassMat);
+      frontUpper.position.set(0, 3.38, -L / 2 - 0.01);
+      group.add(frontUpper);
+
+      const frontLower = new THREE.Mesh(new THREE.BoxGeometry(W - 0.18, 1.15, 0.08), glassMat);
+      frontLower.position.set(0, 1.62, -L / 2 - 0.01);
+      group.add(frontLower);
+
+      // 車頭動態 LED 電牌（面向 -Z）
+      const ledMat = new THREE.MeshBasicMaterial({ map: createLedTexture(state.route) });
+      const frontLed = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 0.42), ledMat);
+      frontLed.position.set(0, 2.52, -L / 2 - 0.04);
+      frontLed.rotation.y = Math.PI;
+      group.add(frontLed);
+
+      // 車尾路線電牌（面向 +Z）
+      const rearLed = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.34), ledMat);
+      rearLed.position.set(0, 2.55, L / 2 + 0.04);
+      group.add(rearLed);
+
+      // 車頭大燈 + 煞車尾燈
+      [-0.9, 0.9].forEach(x => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.06), headMat);
+        hl.position.set(x, 0.78, -L / 2 - 0.02);
+        group.add(hl);
+
+        const bl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.06), brakeLightMat);
+        bl.position.set(x, 0.95, L / 2 + 0.02);
+        group.add(bl);
+      });
+
+      // 三軸六轆（12.8 米真實佈局）
+      const wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.32, 16);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const rimGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.34, 12);
+      rimGeo.rotateZ(Math.PI / 2);
+      [-3.9, 2.8, 4.35].forEach(z => {
+        [-W / 2 + 0.08, W / 2 - 0.08].forEach(x => {
+          const w = new THREE.Mesh(wheelGeo, wheelMat);
+          w.position.set(x, 0.5, z);
+          group.add(w);
+          const r = new THREE.Mesh(rimGeo, rimMat);
+          r.position.set(x, 0.5, z);
+          group.add(r);
+        });
+      });
+
+      return group;
+    }
+
+    const fallbackBus = buildKmbRedBus();
+    customModelHolder.add(fallbackBus);
+
+    // 自動偵測你有冇上載真實 bus.glb 模型
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.load(
+      './bus.glb',
+      (gltf) => {
+        customModelHolder.remove(fallbackBus);
+        customModelHolder.add(gltf.scene);
+        state.usingGlb = true;
+        document.getElementById('model-status').textContent = '已成功載入真實 bus.glb 模型！';
+        showToast('已自動換上你嘅真實 3D 九巴模型！');
+      },
+      undefined,
+      () => { /* 未上載 bus.glb，靜靜繼續用內置 12.8m 紅巴 */ }
+    );
+
+    // ===== 初始化 MapLibre 3D 香港地圖 =====
+    const map = new maplibregl.Map({
+      container: 'map',
+      style: 'https://tiles.openfreemap.org/styles/liberty',
+      center: [CHEUNG_HANG.lng, CHEUNG_HANG.lat],
+      zoom: 17.6,
+      pitch: 64,
+      bearing: state.heading * 180 / Math.PI,
+      antialias: true,
+      maxPitch: 75
+    });
+
+    // Three.js 自訂 3D 巴士圖層
+    const threeLayer = {
+      id: 'kmb-3d-bus',
+      type: 'custom',
+      renderingMode: '3d',
+      onAdd(mapInstance, gl) {
+        this.camera = new THREE.Camera();
+        this.scene = new THREE.Scene();
+
+        const amb = new THREE.AmbientLight(0xffffff, 1.15);
+        this.scene.add(amb);
+        const sun1 = new THREE.DirectionalLight(0xffffff, 1.35);
+        sun1.position.set(50, 90, 40);
+        this.scene.add(sun1);
+        const sun2 = new THREE.DirectionalLight(0xdbeafe, 0.65);
+        sun2.position.set(-60, 40, -50);
+        this.scene.add(sun2);
+
+        this.scene.add(busRoot);
+        this.renderer = new THREE.WebGLRenderer({
+          canvas: mapInstance.getCanvas(),
+          context: gl,
+          antialias: true
+        });
+        this.renderer.autoClear = false;
+      },
+      render(gl, matrix) {
+        const merc = maplibregl.MercatorCoordinate.fromLngLat([state.lng, state.lat], 0);
+        const s = merc.meterInMercatorCoordinateUnits();
+        const matArr = (Array.isArray(matrix) || ArrayBuffer.isView(matrix))
+          ? matrix
+          : matrix.defaultProjectionData.mainMatrix;
+
+        busRoot.rotation.y = -state.heading;
+        customModelHolder.scale.setScalar(modelCfg.scale);
+        customModelHolder.rotation.y = THREE.MathUtils.degToRad(modelCfg.rotYDeg);
+        customModelHolder.position.y = modelCfg.posY + 0.04;
+
+        const rotX = new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+        const l = new THREE.Matrix4()
+          .makeTranslation(merc.x, merc.y, merc.z)
+          .scale(new THREE.Vector3(s, -s, s))
+          .multiply(rotX);
+
+        const m = new THREE.Matrix4().fromArray(matArr);
+        this.camera.projectionMatrix = m.multiply(l);
+        this.renderer.resetState();
+        this.renderer.render(this.scene, this.camera);
+      }
+    };
+
+    // ===== 讀取九巴官方 API 路線同車站 =====
+    let allRoutesCache = null;
+
+    async function loadRouteData(routeNo) {
+      const ledStop = document.getElementById('led-stop');
+      ledStop.textContent = `載入九巴官方 ${routeNo} 車站中...`;
+
+      if (state.cache[routeNo]) return state.cache[routeNo];
+
+      try {
+        if (!allRoutesCache) {
+          const rRes = await fetch('https://data.etabus.gov.hk/v1/transport/kmb/route/');
+          const rJson = await rRes.json();
+          allRoutesCache = rJson.data || [];
+        }
+
+        // 搵出由「長亨」開出嘅方向
+        const candidates = allRoutesCache.filter(r => r.route === routeNo && r.orig_tc.includes('長亨'));
+        const picked = candidates.find(r => r.service_type === '1') || candidates[0];
+        if (!picked) throw new Error('搵唔到路線');
+
+        const dir = picked.bound === 'O' ? 'outbound' : 'inbound';
+        const rsRes = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/route-stop/${routeNo}/${dir}/${picked.service_type}`);
+        const rsJson = await rsRes.json();
+        const stopRows = (rsJson.data || []).sort((a, b) => Number(a.seq) - Number(b.seq));
+
+        // 並行抓取每個站嘅精準名稱與經緯度
+        const stops = await Promise.all(stopRows.map(async (row) => {
+          const sRes = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/stop/${row.stop}`);
+          const sJson = await sRes.json();
+          const d = sJson.data;
+          return {
+            seq: Number(row.seq),
+            id: row.stop,
+            name_tc: d.name_tc,
+            name_en: d.name_en,
+            lat: parseFloat(d.lat),
+            lng: parseFloat(d.long)
+          };
+        }));
+
+        // 用 OSRM 將站點貼合真實香港馬路彎位
+        let lineCoords = stops.map(s => [s.lng, s.lat]);
+        try {
+          const coordStr = stops.map(s => `${s.lng.toFixed(5)},${s.lat.toFixed(5)}`).join(';');
+          const oRes = await fetch(`https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`);
+          if (oRes.ok) {
+            const oJson = await oRes.json();
+            if (oJson.routes && oJson.routes[0]?.geometry?.coordinates?.length > 2) {
+              lineCoords = oJson.routes[0].geometry.coordinates;
+            }
+          }
+        } catch (_) { /* OSRM 繁忙時自動退回站點連線 */ }
+
+        const pack = { stops, lineCoords };
+        state.cache[routeNo] = pack;
+        return pack;
+      } catch (err) {
+        console.error(err);
+        showToast('九巴 API 暫時繁忙，使用長亨起點試車');
+        return {
+          stops: [{ seq: 1, name_tc: '長亨巴士總站', name_en: 'CHEUNG HANG B/T', lat: CHEUNG_HANG.lat, lng: CHEUNG_HANG.lng }],
+          lineCoords: [[CHEUNG_HANG.lng, CHEUNG_HANG.lat]]
+        };
+      }
+    }
+
+    function drawRouteOnMap(routeNo, pack) {
+      const meta = ROUTE_META[routeNo];
+      const lineGeo = {
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: pack.lineCoords }
+      };
+      const stopsGeo = {
+        type: 'FeatureCollection',
+        features: pack.stops.map(s => ({
+          type: 'Feature',
+          properties: { title: `${s.seq}. ${s.name_tc}` },
+          geometry: { type: 'Point', coordinates: [s.lng, s.lat] }
+        }))
+      };
+
+      if (map.getSource('bus-route-line')) {
+        map.getSource('bus-route-line').setData(lineGeo);
+        map.setPaintProperty('bus-route-line-layer', 'line-color', meta.color);
+        map.getSource('bus-stops-src').setData(stopsGeo);
+        map.setPaintProperty('bus-stops-circle', 'circle-stroke-color', meta.color);
+      } else {
+        map.addSource('bus-route-line', { type: 'geojson', data: lineGeo });
+        map.addLayer({
+          id: 'bus-route-casing',
+          type: 'line',
+          source: 'bus-route-line',
+          paint: { 'line-color': '#ffffff', 'line-width': 9, 'line-opacity': 0.85 }
+        }, 'kmb-3d-bus');
+        map.addLayer({
+          id: 'bus-route-line-layer',
+          type: 'line',
+          source: 'bus-route-line',
+          paint: { 'line-color': meta.color, 'line-width': 5.5, 'line-opacity': 0.92 }
+        }, 'kmb-3d-bus');
+
+        map.addSource('bus-stops-src', { type: 'geojson', data: stopsGeo });
+        map.addLayer({
+          id: 'bus-stops-circle',
+          type: 'circle',
+          source: 'bus-stops-src',
+          paint: {
+            'circle-radius': 7,
+            'circle-color': '#ffffff',
+            'circle-stroke-width': 3,
+            'circle-stroke-color': meta.color
+          }
+        }, 'kmb-3d-bus');
+        map.addLayer({
+          id: 'bus-stops-label',
+          type: 'symbol',
+          source: 'bus-stops-src',
+          layout: {
+            'text-field': ['get', 'title'],
+            'text-size': 12,
+            'text-offset': [0, 1.35],
+            'text-anchor': 'top'
+          },
+          paint: {
+            'text-color': '#111111',
+            'text-halo-color': '#ffffff',
+            'text-halo-width': 2
+          }
+        }, 'kmb-3d-bus');
+      }
+    }
+
+    async function switchRoute(routeNo) {
+      state.route = routeNo;
+      document.getElementById('btn-42c').className = 'hud-btn' + (routeNo === '42C' ? ' active-42c' : '');
+      document.getElementById('btn-x42c').className = 'hud-btn' + (routeNo === 'X42C' ? ' active-x42c' : '');
+      createLedTexture(routeNo);
+
+      const pack = await loadRouteData(routeNo);
+      state.stops = pack.stops;
+      state.stopIndex = pack.stops.length > 1 ? 1 : 0;
+      state.passengers = 0;
+      document.getElementById('pax-val').textContent = '0';
+
+      drawRouteOnMap(routeNo, pack);
+      placeBusAtStop(0);
+      showToast(`已切換 ${routeNo}（共 ${pack.stops.length} 個真實車站）`);
+    }
+
+    function placeBusAtStop(idx) {
+      if (!state.stops.length) return;
+      const s = state.stops[idx];
+      state.lng = s.lng;
+      state.lat = s.lat;
+      state.speed = 0;
+      state.steer = 0;
+      state.doorsOpen = false;
+      if (state.stops[idx + 1]) {
+        state.heading = bearingRad(s.lat, s.lng, state.stops[idx + 1].lat, state.stops[idx + 1].lng);
+      }
+      state.stopIndex = Math.min(idx + 1, state.stops.length - 1);
+      updateStopHud();
+    }
+
+    function updateStopHud() {
+      const target = state.stops[state.stopIndex];
+      const ledStop = document.getElementById('led-stop');
+      const ledDist = document.getElementById('led-dist');
+      const doorBtn = document.getElementById('btn-door');
+      if (!target) return;
+
+      const d = Math.round(distMeters(state.lat, state.lng, target.lat, target.lng));
+      ledStop.textContent = `${state.route} 下一站(${state.stopIndex + 1}/${state.stops.length})：${target.name_tc}`;
+      ledDist.textContent = d >= 1000 ? `${(d / 1000).toFixed(2)} km` : `${d} m`;
+
+      const nearAndStopped = d <= 38 && Math.abs(state.speed) < 0.8;
+      doorBtn.classList.toggle('ready', nearAndStopped && !state.doorsOpen);
+    }
+
+    // ===== 車門上落客邏輯 =====
+    function toggleDoors() {
+      unlockAudio();
+      if (Math.abs(state.speed) > 0.8) {
+        showToast('車未停定，唔可以開車門！');
+        return;
+      }
+      state.doorsOpen = !state.doorsOpen;
+      playAirBrake();
+
+      if (state.doorsOpen) {
+        document.getElementById('btn-door').textContent = '🚪 關閉車門';
+        const target = state.stops[state.stopIndex];
+        if (target) {
+          const d = distMeters(state.lat, state.lng, target.lat, target.lng);
+          if (d <= 45) {
+            const boarding = Math.floor(Math.random() * 6) + 2;
+            state.passengers += boarding;
+            document.getElementById('pax-val').textContent = String(state.passengers);
+            playOctopusBeep(Math.min(boarding, 4));
+            showToast(`埋站成功！上咗 ${boarding} 位乘客（嘟！）`);
+
+            if (state.stopIndex < state.stops.length - 1) {
+              state.stopIndex++;
+            } else {
+              showToast(`🎉 抵達總站 ${target.name_tc}！共接載 ${state.passengers} 位乘客！`);
+            }
+          } else {
+            showToast('已開啟車門（未到指定巴士站範圍）');
+          }
+        }
+      } else {
+        document.getElementById('btn-door').textContent = '🚪 開關車門';
+        const nextStop = state.stops[state.stopIndex];
+        if (nextStop) {
+          showToast(`車門已關，出發前往 ${nextStop.name_tc}`);
+          announceStop(`下一站係，${nextStop.name_tc}`);
+        }
+      }
+    }
+
+    // ===== 物理主迴圈（12.8 米大巴限速 70km/h）=====
+    const MAX_SPEED = 70 / 3.6;      // 19.44 m/s = 70 km/h
+    const MAX_REV = -15 / 3.6;       // -15 km/h
+    const WHEELBASE = 7.4;           // 12.8m 三軸大巴等效軸距
+    const MAX_STEER = 0.56;          // 最大轉向角
+
+    let lastTime = performance.now();
+    let camBearingSmooth = state.heading * 180 / Math.PI;
+    let wasBraking = false;
+
+    function animate(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      // 煞車燈反應
+      const braking = input.brake && state.speed > 0.2;
+      if (brakeLightMat) brakeLightMat.color.setHex(braking ? 0xff1e1e : 0x7a0000);
+      if (wasBraking && Math.abs(state.speed) < 0.15) playAirBrake();
+      wasBraking = braking;
+
+      // 油門與煞車（開住門鎖死唔畀開車）
+      if (state.doorsOpen) {
+        state.speed *= Math.max(0, 1 - 6 * dt);
+      } else {
+        if (input.gas) {
+          state.speed += 3.6 * dt;
+        } else if (input.brake) {
+          state.speed -= (state.speed > 0.2 ? 8.2 : 2.6) * dt;
+        } else {
+          // 自然滑行阻力
+          const drag = 1.6 * dt;
+          if (Math.abs(state.speed) <= drag) state.speed = 0;
+          else state.speed -= Math.sign(state.speed) * drag;
+        }
+      }
+
+      state.speed = Math.max(MAX_REV, Math.min(MAX_SPEED, state.speed));
+
+      // 轉向平滑插值
+      const targetSteer = (input.right ? MAX_STEER : 0) - (input.left ? MAX_STEER : 0);
+      state.steer += (targetSteer - state.steer) * Math.min(1, 8.5 * dt);
+
+      // 阿克曼長軸距轉彎物理
+      if (Math.abs(state.speed) > 0.05) {
+        const angularVel = (state.speed / WHEELBASE) * Math.tan(state.steer);
+        state.heading += angularVel * dt;
+
+        const dNorth = Math.cos(state.heading) * state.speed * dt;
+        const dEast = Math.sin(state.heading) * state.speed * dt;
+        state.lat += dNorth / 111320;
+        state.lng += dEast / (111320 * Math.cos(state.lat * Math.PI / 180));
+      }
+
+      // 更新時速表
+      const kmh = Math.round(Math.abs(state.speed) * 3.6);
+      const speedEl = document.getElementById('speed-val');
+      speedEl.textContent = state.speed < -0.2 ? `R ${kmh}` : String(kmh);
+      speedEl.classList.toggle('limit', kmh >= 69);
+
+      // 更新鏡頭跟隨
+      const targetBearing = state.heading * 180 / Math.PI;
+      let diff = ((targetBearing - camBearingSmooth + 540) % 360) - 180;
+      camBearingSmooth += diff * Math.min(1, 5.5 * dt);
+
+      const camProfiles = [
+        { zoom: 18.0, pitch: 66, offsetMeters: 16 }, // 0: 第三身追尾
+        { zoom: 16.5, pitch: 45, offsetMeters: 28 }, // 1: 高空睇清前面彎位
+        { zoom: 19.1, pitch: 74, offsetMeters: 11 }  // 2: 低角度司機視角
+      ];
+      const cp = camProfiles[state.camMode];
+      const lookAheadLat = state.lat + (Math.cos(state.heading) * cp.offsetMeters) / 111320;
+      const lookAheadLng = state.lng + (Math.sin(state.heading) * cp.offsetMeters) / (111320 * Math.cos(state.lat * Math.PI / 180));
+
+      map.jumpTo({
+        center: [lookAheadLng, lookAheadLat],
+        bearing: camBearingSmooth,
+        zoom: cp.zoom,
+        pitch: cp.pitch
+      });
+
+      updateStopHud();
+      map.triggerRepaint();
+      requestAnimationFrame(animate);
+    }
+
+    // ===== 綁定觸控同鍵盤 =====
+    function bindHold(elId, key) {
+      const el = document.getElementById(elId);
+      const on = (e) => { e.preventDefault(); unlockAudio(); input[key] = true; el.classList.add('pressed'); };
+      const off = (e) => { e.preventDefault(); input[key] = false; el.classList.remove('pressed'); };
+      el.addEventListener('touchstart', on, { passive: false });
+      el.addEventListener('touchend', off, { passive: false });
+      el.addEventListener('touchcancel', off, { passive: false });
+      el.addEventListener('mousedown', on);
+      el.addEventListener('mouseup', off);
+      el.addEventListener('mouseleave', off);
+    }
+    bindHold('ctrl-gas', 'gas');
+    bindHold('ctrl-brake', 'brake');
+    bindHold('ctrl-left', 'left');
+    bindHold('ctrl-right', 'right');
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp','KeyW'].includes(e.code)) input.gas = true;
+      if (['ArrowDown','KeyS'].includes(e.code)) input.brake = true;
+      if (['ArrowLeft','KeyA'].includes(e.code)) input.left = true;
+      if (['ArrowRight','KeyD'].includes(e.code)) input.right = true;
+      if (e.code === 'Space') { e.preventDefault(); toggleDoors(); }
+      if (e.code === 'KeyC') document.getElementById('btn-cam').click();
+    });
+    window.addEventListener('keyup', (e) => {
+      if (['ArrowUp','KeyW'].includes(e.code)) input.gas = false;
+      if (['ArrowDown','KeyS'].includes(e.code)) input.brake = false;
+      if (['ArrowLeft','KeyA'].includes(e.code)) input.left = false;
+      if (['ArrowRight','KeyD'].includes(e.code)) input.right = false;
+    });
+
+    // 按鈕事件
+    document.getElementById('btn-start').addEventListener('click', () => {
+      unlockAudio();
+      state.started = true;
+      document.getElementById('start-overlay').style.display = 'none';
+      announceStop(`歡迎乘搭九巴${state.route}線`);
+      showToast('開車！長按右邊綠色油門出發');
+    });
+
+    document.getElementById('btn-42c').addEventListener('click', () => switchRoute('42C'));
+    document.getElementById('btn-x42c').addEventListener('click', () => switchRoute('X42C'));
+    document.getElementById('btn-door').addEventListener('click', toggleDoors);
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      placeBusAtStop(0);
+      showToast('已返回長亨巴士總站');
+    });
+    document.getElementById('btn-next-stop').addEventListener('click', () => {
+      if (!state.stops.length) return;
+      placeBusAtStop(state.stopIndex);
+      showToast(`已跳至：${state.stops[Math.max(0, state.stopIndex - 1)].name_tc}`);
+    });
+    document.getElementById('btn-cam').addEventListener('click', () => {
+      state.camMode = (state.camMode + 1) % 3;
+      const names = ['第三身追尾', '高空睇路', '車頭司機'];
+      showToast(`視角：${names[state.camMode]}`);
+    });
+
+    // 模型微調面板（畀你之後上載 bus.glb 用）
+    document.getElementById('btn-debug').addEventListener('click', () => {
+      document.getElementById('debug-panel').classList.toggle('open');
+    });
+    document.getElementById('r-scale').addEventListener('input', (e) => {
+      modelCfg.scale = parseFloat(e.target.value);
+      document.getElementById('v-scale').textContent = modelCfg.scale.toFixed(2);
+    });
+    document.getElementById('r-roty').addEventListener('input', (e) => {
+      modelCfg.rotYDeg = parseFloat(e.target.value);
+      document.getElementById('v-roty').textContent = `${modelCfg.rotYDeg}°`;
+    });
+    document.getElementById('r-posy').addEventListener('input', (e) => {
+      modelCfg.posY = parseFloat(e.target.value);
+      document.getElementById('v-posy').textContent = modelCfg.posY.toFixed(2);
+    });
+    document.getElementById('debug-copy').addEventListener('click', () => {
+      const txt = `scale: ${modelCfg.scale}, rotYDeg: ${modelCfg.rotYDeg}, posY: ${modelCfg.posY}`;
+      navigator.clipboard?.writeText(txt);
+      showToast(`已複製：${txt}`);
+    });
+
+    // 地圖載入完即刻放車同拉九巴路線
+    map.on('load', async () => {
+      map.addLayer(threeLayer);
+      await switchRoute('42C');
+      requestAnimationFrame(animate);
+    });
+  </script>
+</body>
+</html>
