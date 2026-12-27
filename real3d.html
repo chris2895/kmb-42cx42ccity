@@ -1,0 +1,2616 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>九巴 42C / X42C 不斷路順滑 × 長安露天順過 × 真走線版 V11</title>
+  <script>
+    window.CESIUM_BASE_URL = 'https://cdn.jsdelivr.net/npm/cesium@1.118.0/Build/Cesium/';
+  </script>
+  <link href="https://cdn.jsdelivr.net/npm/cesium@1.118.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/cesium@1.118.0/Build/Cesium/Cesium.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #c5d0da;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    #cesiumContainer { position: fixed; inset: 0; width: 100%; height: 100%; }
+    .cesium-widget-credits { display: none !important; }
+
+    /* 啟動大門 */
+    #start-overlay {
+      position: fixed; inset: 0; z-index: 999;
+      background: linear-gradient(155deg, rgba(168,14,32,0.95), rgba(14,20,30,0.97));
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: #fff; text-align: center; padding: 24px;
+    }
+    .badge-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 10px; }
+    .route-pill {
+      padding: 5px 13px; border-radius: 999px; font-weight: 900; font-size: 13.5px;
+      border: 2px solid rgba(255,255,255,0.35);
+    }
+    .pill-42c { background: #d61c2a; }
+    .pill-x42c { background: #0066cc; }
+    .pill-v11 { background: #059669; }
+    #start-overlay h1 { margin: 0 0 8px; font-size: clamp(19px, 5.4vw, 27px); }
+    #start-overlay p { max-width: 460px; font-size: 13px; line-height: 1.65; color: #e2e8f0; margin: 0 0 20px; }
+    #btn-start {
+      background: #ffb703; color: #111; border: none; border-radius: 16px;
+      padding: 14px 38px; font-size: 18px; font-weight: 900; cursor: pointer;
+      box-shadow: 0 8px 24px rgba(255,183,3,0.42);
+    }
+    #btn-start:active { transform: scale(0.95); }
+    .credit-note { margin-top: 14px; font-size: 11px; color: #94a3b8; }
+
+    /* 頂部控制列與報站機 */
+    #top-hud {
+      position: fixed; top: max(6px, env(safe-area-inset-top, 6px));
+      left: 8px; right: 8px; z-index: 25;
+      display: flex; flex-direction: column; gap: 5px; pointer-events: none;
+    }
+    .hud-group { display: flex; flex-wrap: wrap; gap: 4.5px; align-items: center; pointer-events: auto; }
+    .hud-btn {
+      background: rgba(14, 20, 30, 0.88); color: #fff;
+      border: 1px solid rgba(255,255,255,0.24); border-radius: 9px;
+      padding: 5px 8px; font-size: 11px; font-weight: 800; cursor: pointer;
+      backdrop-filter: blur(6px); white-space: nowrap;
+    }
+    .hud-btn.active-42c { background: #d61c2a; border-color: #ff9aa2; }
+    .hud-btn.active-x42c { background: #0066cc; border-color: #8cc8ff; }
+    .hud-btn.active-cam { background: #f59e0b; color: #111; border-color: #fde68a; }
+    .hud-btn.cut-on { background: #059669; border-color: #6ee7b7; }
+    .hud-btn.stream-btn { background: #0f766e; border-color: #5eead4; }
+    .hud-btn.pin-btn { background: #7c3aed; border-color: #c4b5fd; }
+    .hud-btn:active { transform: scale(0.93); }
+
+    #led-board {
+      width: 100%; max-width: 540px;
+      background: rgba(8, 10, 14, 0.92); border: 2px solid #334155; border-radius: 10px;
+      padding: 5px 10px; color: #ffaa00; pointer-events: auto;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    #led-stop {
+      font-size: clamp(12px, 3.1vw, 14px); font-weight: 800;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      text-shadow: 0 0 6px rgba(255,170,0,0.5);
+    }
+    #led-dist { font-size: 12px; font-weight: 800; color: #fde047; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+    #status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; pointer-events: auto; max-width: calc(100vw - 134px); }
+    #stream-badge {
+      background: rgba(10, 18, 30, 0.88); color: #7dd3fc;
+      border: 1px solid rgba(125,211,252,0.35); border-radius: 999px;
+      padding: 3px 8px; font-size: 10px; font-weight: 800;
+    }
+    #stream-badge.ok { color: #86efac; border-color: rgba(134,239,172,0.5); }
+    #stream-badge.err { color: #fca5a5; border-color: rgba(252,165,165,0.6); }
+    .jump-chip {
+      background: rgba(30, 41, 59, 0.86); color: #f8fafc;
+      border: 1px solid rgba(255,255,255,0.22); border-radius: 999px;
+      padding: 3px 7.5px; font-size: 10px; font-weight: 800; cursor: pointer;
+    }
+    .jump-chip:active { background: #ffb703; color: #111; }
+
+    /* 右上角 MM2 實時旋轉雷達（地政總署官方高清平面道路圖＋中文路名）*/
+    #radar-wrap {
+      position: fixed; top: 104px; right: 8px; z-index: 24;
+      width: clamp(104px, 27vw, 134px); height: clamp(104px, 27vw, 134px);
+      border-radius: 50%; border: 3px solid rgba(255,255,255,0.78);
+      background: #dbe4ee; overflow: hidden;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.55); pointer-events: none;
+    }
+    #radar-canvas { width: 100%; height: 100%; display: block; }
+    #radar-tag {
+      position: fixed; top: calc(104px + clamp(104px, 27vw, 134px) + 3px); right: 8px;
+      z-index: 24; background: rgba(10,16,26,0.86); color: #fde047;
+      font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.22); pointer-events: none;
+    }
+
+    #toast {
+      position: fixed; top: 152px; left: 50%; transform: translateX(-50%);
+      z-index: 35; background: rgba(10, 14, 22, 0.92); color: #fff;
+      padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 800;
+      opacity: 0; transition: opacity 0.25s; pointer-events: none; white-space: nowrap;
+      border: 1px solid rgba(255,255,255,0.24); max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    #toast.show { opacity: 1; }
+
+    /* 右軚司機位清爽軚盤疊層 */
+    #cockpit-overlay { display: none; position: fixed; inset: 0; z-index: 15; pointer-events: none; }
+    #cockpit-overlay.active { display: block; }
+    #wheel-wrap {
+      position: fixed; bottom: 84px; right: 20%; width: 136px; height: 136px;
+      opacity: 0.86; transform-origin: center center; transition: transform 0.04s linear;
+    }
+    @media (max-width: 520px) {
+      #wheel-wrap { bottom: 136px; right: 50%; margin-right: -64px; width: 126px; height: 126px; }
+    }
+    .mirror-box {
+      position: fixed; top: 38%; width: 14px; height: 86px;
+      background: rgba(15, 23, 42, 0.55); border: 2px solid rgba(255,255,255,0.2); border-radius: 6px;
+    }
+    .mirror-l { left: 4px; }
+    .mirror-r { right: 4px; }
+
+    /* 底部觸控駕駛台 */
+    #bottom-hud {
+      position: fixed; bottom: max(10px, env(safe-area-inset-bottom, 10px));
+      left: 8px; right: 8px; z-index: 25;
+      display: flex; align-items: flex-end; justify-content: space-between;
+      gap: 6px; pointer-events: none;
+    }
+    .ctrl-cluster { display: flex; gap: 6px; pointer-events: auto; align-items: flex-end; flex-shrink: 0; }
+    .drive-btn {
+      width: clamp(56px, 16vw, 76px); height: clamp(56px, 15.5vw, 72px);
+      border-radius: 16px; background: rgba(15, 20, 30, 0.82); color: #fff;
+      border: 2px solid rgba(255,255,255,0.3);
+      font-size: clamp(18px, 5vw, 24px); font-weight: 900;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      backdrop-filter: blur(4px); touch-action: none; padding: 0;
+    }
+    .drive-btn span { font-size: 10.5px; font-weight: 800; margin-top: 1px; opacity: 0.92; }
+    .drive-btn.pressed { background: rgba(255, 183, 3, 0.92) !important; color: #111; border-color: #fff; transform: scale(0.93); }
+    .pedal-gas { height: clamp(68px, 19vw, 86px); background: rgba(20, 145, 70, 0.84); border-color: rgba(134, 239, 172, 0.65); }
+    .pedal-brake { height: clamp(60px, 16.5vw, 76px); background: rgba(190, 28, 45, 0.84); border-color: rgba(252, 165, 165, 0.65); }
+
+    #dash-center { pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    #speed-box {
+      background: rgba(12, 16, 24, 0.9); border: 2px solid rgba(255,255,255,0.22);
+      border-radius: 13px; padding: 5px 10px; color: #fff; text-align: center; min-width: 98px;
+    }
+    #speed-val { font-size: clamp(21px, 5.2vw, 27px); font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; }
+    #speed-val.limit { color: #ff4d4f; }
+    #speed-meta { font-size: 10px; color: #cbd5e1; white-space: nowrap; }
+    #btn-door {
+      background: rgba(30, 38, 52, 0.92); color: #f1f5f9;
+      border: 2px solid rgba(255,255,255,0.28); border-radius: 11px;
+      padding: 7px 11px; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap;
+    }
+    #btn-door.ready { background: #16a34a; color: #fff; border-color: #86efac; animation: pulse 1.1s infinite; }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0.7); }
+      50% { box-shadow: 0 0 0 9px rgba(34,197,94,0); }
+    }
+    @media (max-width: 520px) {
+      #dash-center {
+        position: fixed;
+        bottom: calc(max(10px, env(safe-area-inset-bottom, 10px)) + clamp(72px, 20vw, 90px));
+        left: 50%; transform: translateX(-50%);
+        flex-direction: row; gap: 8px;
+      }
+      #speed-box { padding: 4px 9px; min-width: 90px; }
+      #btn-door { padding: 9px 11px; }
+    }
+
+    /* 設定彈窗 */
+    #stream-modal {
+      display: none; position: fixed; inset: 0; z-index: 1000;
+      background: rgba(8, 12, 22, 0.88); backdrop-filter: blur(6px);
+      align-items: center; justify-content: center; padding: 16px;
+    }
+    #stream-modal.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 440px; background: #161d2b; color: #f8fafc;
+      border: 1px solid rgba(255,255,255,0.22); border-radius: 16px; padding: 18px;
+      max-height: 90vh; overflow-y: auto;
+    }
+    .modal-card h2 { margin: 0 0 8px; font-size: 17px; color: #5eead4; }
+    .modal-card p { margin: 0 0 10px; font-size: 12.2px; line-height: 1.5; color: #cbd5e1; }
+    .quality-row { display: flex; gap: 6px; margin-bottom: 10px; }
+    .q-btn {
+      flex: 1; padding: 8px 6px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.22);
+      background: #0f172a; color: #e2e8f0; font-size: 11px; font-weight: 800; cursor: pointer;
+    }
+    .q-btn.active { background: #0d9488; color: #fff; border-color: #5eead4; }
+    .modal-card label { display: block; font-size: 12px; font-weight: 800; margin: 8px 0 4px; color: #fde047; }
+    #url-input {
+      width: 100%; padding: 8px; border-radius: 9px; border: 1px solid #475569;
+      background: #0b1120; color: #fff; font-size: 11px; margin-bottom: 8px;
+    }
+    #diag-log {
+      background: #090e1a; border: 1px solid #334155; border-radius: 8px;
+      padding: 8px; font-size: 11px; color: #93c5fd; margin-bottom: 12px; line-height: 1.45;
+      word-break: break-all;
+    }
+    .modal-actions { display: flex; gap: 7px; justify-content: flex-end; flex-wrap: wrap; }
+    .modal-actions button {
+      border: none; border-radius: 10px; padding: 9px 12px; font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    #btn-apply-url { background: #10b981; color: #052e16; }
+    #btn-clear-pins { background: #ef4444; color: #fff; }
+    #btn-close-stream { background: #334155; color: #fff; }
+  </style>
+</head>
+<body>
+  <div id="cesiumContainer"></div>
+
+  <!-- 司機位清爽軚盤疊層 -->
+  <div id="cockpit-overlay">
+    <div class="mirror-box mirror-l"></div>
+    <div class="mirror-box mirror-r"></div>
+    <div id="wheel-wrap">
+      <svg viewBox="0 0 200 200" width="100%" height="100%">
+        <circle cx="100" cy="100" r="82" fill="none" stroke="#111827" stroke-width="18" />
+        <circle cx="100" cy="100" r="82" fill="none" stroke="#334155" stroke-width="3" />
+        <line x1="22" y1="100" x2="178" y2="100" stroke="#1f2937" stroke-width="14" stroke-linecap="round" />
+        <line x1="100" y1="100" x2="100" y2="178" stroke="#1f2937" stroke-width="16" stroke-linecap="round" />
+        <circle cx="100" cy="100" r="24" fill="#111827" stroke="#475569" stroke-width="3" />
+        <circle cx="100" cy="100" r="8" fill="#facc15" />
+      </svg>
+    </div>
+  </div>
+
+  <div id="start-overlay">
+    <div class="badge-row">
+      <span class="route-pill pill-42c">42C 藍田</span>
+      <span class="route-pill pill-x42c">X42C 油塘</span>
+      <span class="route-pill pill-v11">V11 不斷路 × 長安露天順過</span>
+    </div>
+    <h1>380m 不斷路 × 長安露天順過 × 防爆彎版</h1>
+    <p>1. <b>徹底醫好長安大亂</b>：唔再鑽入空心商場樓底做 180° 死掉頭！路線沿長安外面露天大馬路順滑過境，車站照常保留喺路邊。<br>2. <b>徹底醫好「路段斷咗」</b>：延伸至 <b>380 米連續深炭灰馬路</b> ＋ 方向鎖定軌道追蹤（永不跳去對面線斷路），配埋急彎防打結數學鎖消滅擋風玻璃灰白牆！<br>3. <b>重寫 OSM 接龍 ＋ 主幹 OSRM 剪刺</b>，青衣花園絕不再兜死圈。</p>
+    <button id="btn-start">埋位驗收 V11 🚌</button>
+    <div class="credit-note">3D 實景與平面道路：© 香港地政總署（CSDI）｜巴士專線與紅綠燈：© OpenStreetMap</div>
+  </div>
+
+  <div id="top-hud">
+    <div class="hud-group">
+      <button id="btn-42c" class="hud-btn active-42c">42C</button>
+      <button id="btn-x42c" class="hud-btn">X42C</button>
+      <button id="btn-cam" class="hud-btn active-cam">視角:追尾</button>
+      <button id="btn-next" class="hud-btn">跳下站</button>
+      <button id="btn-cut" class="hud-btn cut-on">✂️挖路槽:開</button>
+      <button id="btn-guide" class="hud-btn">❯箭咀:開</button>
+      <button id="btn-pin" class="hud-btn pin-btn" title="將目前巴士位置釘做車站真位">📍釘站</button>
+      <button id="btn-stream" class="hud-btn stream-btn">📡設定</button>
+    </div>
+    <div id="led-board">
+      <div id="led-stop">正在載入九巴官方 42C 路線...</div>
+      <div id="led-dist">-- m</div>
+    </div>
+    <div id="status-bar">
+      <span id="stream-badge">⏳ 啟動 V11 連續不斷路引擎...</span>
+      <button class="jump-chip" data-kw="長亨">長亨</button>
+      <button class="jump-chip" data-kw="青衣花園">青衣花園</button>
+      <button class="jump-chip" data-kw="長安">長安</button>
+      <button class="jump-chip" data-kw="彩虹">彩虹邨</button>
+      <button class="jump-chip" data-kw="創紀">創紀之城</button>
+      <button class="jump-chip" data-kw="觀塘">觀塘</button>
+    </div>
+  </div>
+
+  <!-- 右上角 MM2 實時旋轉雷達（地政總署官方高清平面道路圖＋中文路名） -->
+  <div id="radar-wrap"><canvas id="radar-canvas" width="210" height="210"></canvas></div>
+  <div id="radar-tag">地政平面道路</div>
+
+  <div id="toast">準備開車！</div>
+
+  <!-- 設定彈窗 -->
+  <div id="stream-modal">
+    <div class="modal-card">
+      <h2>📡 V11 連續馬路、走線與畫質設定</h2>
+      <p>380m 連續不斷路 ＋ 彎位防打結數學鎖 ＋ 60 FPS 極速 12 段 GPU 挖槽：</p>
+
+      <label>1. 實景流暢度 / 清晰度（SSE 越細越清）</label>
+      <div class="quality-row">
+        <button class="q-btn" data-sse="20">🚀極速最順<br>(SSE 20)</button>
+        <button class="q-btn active" data-sse="14">⚡順滑高清<br>(SSE 14)</button>
+        <button class="q-btn" data-sse="10">✨超清屋邨<br>(SSE 10)</button>
+      </div>
+
+      <label>2. 手機螢幕解像度倍率</label>
+      <div class="quality-row">
+        <button class="q-btn" data-res="0.85">省電 0.85x</button>
+        <button class="q-btn active" data-res="1.0">順滑原生 1.0x</button>
+        <button class="q-btn" data-res="1.25">銳利 1.25x</button>
+      </div>
+
+      <label>3. 新馬路闊度（兩邊配 1.15m 深炭灰防白縫路肩）</label>
+      <div class="quality-row">
+        <button class="q-btn" data-width="4.4">窄路 8.8m</button>
+        <button class="q-btn active" data-width="5.2">標準 10.4m</button>
+        <button class="q-btn" data-width="6.0">闊幹道 12.0m</button>
+      </div>
+
+      <label>4. 走線、天空與街道設施</label>
+      <div class="quality-row">
+        <button id="btn-sky-mode" class="q-btn active">☁️ 香港陰天寫實調</button>
+        <button id="btn-toggle-tl" class="q-btn active">🚦 真實紅綠燈（開）</button>
+      </div>
+      <div class="quality-row">
+        <button id="btn-toggle-signs" class="q-btn active">🚧 路牌與護欄（開）</button>
+        <button id="btn-reload-route" class="q-btn">🔄 重整平滑真走線</button>
+      </div>
+      <div class="quality-row">
+        <button id="btn-resnap" class="q-btn">📍 重掃壓實附近路面</button>
+      </div>
+
+      <div id="route-status-line" style="font-size:11.5px; color:#86efac; margin-bottom:4px;">🛣️ 走線來源：載入中...</div>
+      <div id="tl-status-line" style="font-size:11.5px; color:#fde047; margin-bottom:8px;">🚦 紅綠燈來源：載入中...</div>
+
+      <label>OGC 3D Tiles 串流網址</label>
+      <input id="url-input" type="text" />
+      <div id="diag-log">狀態：初始化中...</div>
+      <div class="modal-actions">
+        <button id="btn-clear-pins">清除已釘車站</button>
+        <button id="btn-close-stream">關閉</button>
+        <button id="btn-apply-url">套用網址</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="bottom-hud">
+    <div class="ctrl-cluster">
+      <button id="ctrl-left" class="drive-btn">◀<span>左轉</span></button>
+      <button id="ctrl-right" class="drive-btn">▶<span>右轉</span></button>
+    </div>
+    <div id="dash-center">
+      <button id="btn-door">🚪 開關車門</button>
+      <div id="speed-box">
+        <div id="speed-val">0</div>
+        <div id="speed-meta">km/h ｜ <span id="alt-val">高:68m</span></div>
+      </div>
+    </div>
+    <div class="ctrl-cluster">
+      <button id="ctrl-brake" class="drive-btn pedal-brake">■<span>煞/倒</span></button>
+      <button id="ctrl-gas" class="drive-btn pedal-gas">▲<span>油門</span></button>
+    </div>
+  </div>
+
+  <script>
+    // ===== 香港地政總署官方端點 & OpenStreetMap 伺服器 =====
+    const DEFAULT_TILESET_URL = 'https://data.map.gov.hk/api/3d-data/3dtiles/f2/tileset.json?key=3967f8f365694e0798af3e7678509421';
+    const LANDSD_BASEMAP_URL  = 'https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/wgs84/{z}/{x}/{y}.png';
+    const LANDSD_LABEL_URL    = 'https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/label/hk/tc/wgs84/{z}/{x}/{y}.png';
+    const OVERPASS_URLS = [
+      'https://overpass-api.de/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter',
+      'https://overpass.private.coffee/api/interpreter'
+    ];
+
+    const STORAGE_KEY_URL   = 'kmb_real3d_tileset_url_v5';
+    const STORAGE_KEY_PINS  = 'kmb_real3d_stop_pins_v2';
+    const STORAGE_KEY_TL    = 'kmb_real3d_hk_signals_v6';
+    const STORAGE_KEY_ROUTE = 'kmb_real3d_osm_bus_route_v11';
+
+    const RESAMPLE_STEP    = 10.0;
+    const WINDOW_BACK      = 16;   // 後 160m 削橋平滑範圍
+    const WINDOW_AHEAD     = 32;   // 前 320m 削橋平滑範圍
+    const ROAD_BACK        = 10;   // 視覺連續馬路：後 100m 至前 280m（足足 380m 不斷路！）
+    const ROAD_NODES_COUNT = 39;
+    const SHADER_BACK      = 4;    // 極速 12 段 GPU 挖路槽集中喺車尾 40m 至車頭 180m（保住 60 FPS！）
+    const SHADER_SPAN      = 22;
+    const SHADER_PTS_COUNT = 13;
+    const CUT_HEIGHT_M     = 5.15;
+    const CUT_DEPTH_BELOW  = 1.85;
+    const SHOULDER_WIDTH_M = 1.15; // 精煉深炭灰 1.15m 路肩，零白罅、絕唔喺窄彎爆出灰白牆！
+
+    // 香港雙層橋底／架空鐵路底地面高度鎖定表
+    const UNDER_FLYOVER_ZONES = [
+      { name: '彩虹天橋底',     latMin: 22.3315, latMax: 22.3388, lngMin: 114.2005, lngMax: 114.2088, capAlt: 12.6, groundAlt: 8.8 },
+      { name: '觀塘道港鐵橋底', latMin: 22.3090, latMax: 22.3315, lngMin: 114.2085, lngMax: 114.2305, capAlt: 12.5, groundAlt: 8.4 },
+      { name: '長安露天路',     latMin: 22.3596, latMax: 22.3638, lngMin: 114.1008, lngMax: 114.1065, capAlt: 13.5, groundAlt: 8.8 },
+      { name: '葵涌道橋底',     latMin: 22.3530, latMax: 22.3675, lngMin: 114.1245, lngMax: 114.1355, capAlt: 15.0, groundAlt: 9.6 }
+    ];
+
+    function getUnderFlyoverZone(lat, lng) {
+      for (let i = 0; i < UNDER_FLYOVER_ZONES.length; i++) {
+        const z = UNDER_FLYOVER_ZONES[i];
+        if (lat >= z.latMin && lat <= z.latMax && lng >= z.lngMin && lng <= z.lngMax) return z;
+      }
+      return null;
+    }
+
+    const BUILTIN_HK_SIGNALS = [
+      [22.35320, 114.10085], [22.34965, 114.10195], [22.34890, 114.10035],
+      [22.35780, 114.10095], [22.36145, 114.10455], [22.34350, 114.10665],
+      [22.36935, 114.12205], [22.37025, 114.12570], [22.36625, 114.13250],
+      [22.35785, 114.12770], [22.34245, 114.19120], [22.34220, 114.19950],
+      [22.33580, 114.20350], [22.32920, 114.20980], [22.32350, 114.21410],
+      [22.31560, 114.21910], [22.31350, 114.22250], [22.31270, 114.22480],
+      [22.31200, 114.22600], [22.30680, 114.23300], [22.29740, 114.23890]
+    ];
+
+    const HK_GANTRIES = {
+      '42C': [
+        { lat: 22.35160, lng: 114.10130, l1: '↑ 青衣西路 / 長康',   l2: 'TSING YI W RD / CHEUNG HONG' },
+        { lat: 22.36190, lng: 114.10860, l1: '↑ 青荃橋 / 荃灣',     l2: 'TSING TSUEN BR / TSUEN WAN' },
+        { lat: 22.34250, lng: 114.16800, l1: '↑ 龍翔道 / 黃大仙',   l2: 'LUNG CHEUNG RD / WONG TAI SIN' },
+        { lat: 22.31850, lng: 114.21700, l1: '↑ 觀塘道 / 藍田站',   l2: 'KWUN TONG RD / LAM TIN STN' }
+      ],
+      'X42C': [
+        { lat: 22.35160, lng: 114.10130, l1: '↑ 青康路 / 青富苑',   l2: 'TSING HONG RD / TSING FU' },
+        { lat: 22.34220, lng: 114.10950, l1: '↑ 青衣南橋 / 葵涌',   l2: 'TSING YI SOUTH BR / KWAI CHUNG' },
+        { lat: 22.34250, lng: 114.16800, l1: '↑ 龍翔道 / 黃大仙',   l2: 'LUNG CHEUNG RD / WONG TAI SIN' },
+        { lat: 22.31100, lng: 114.22680, l1: '↑ 藍田 / 油塘特快',   l2: 'LAM TIN / YAU TONG EXPRESS' }
+      ]
+    };
+
+    const FALLBACK_STOPS = {
+      '42C': [
+        { name_tc: '長亨巴士總站', lat: 22.35472, lng: 114.10035 },
+        { name_tc: '長康邨康順樓', lat: 22.34995, lng: 114.10160 },
+        { name_tc: '青衣花園',     lat: 22.35560, lng: 114.10665 },
+        { name_tc: '青衣轉車站 - 長安總站', lat: 22.36120, lng: 114.10305 },
+        { name_tc: '荃富街公園',   lat: 22.36940, lng: 114.12250 },
+        { name_tc: '畢架山花園',   lat: 22.34220, lng: 114.16560 },
+        { name_tc: '黃大仙轉車站', lat: 22.34180, lng: 114.19380 },
+        { name_tc: '彩虹轉車站 - 碧海樓', lat: 22.33470, lng: 114.20390 },
+        { name_tc: '九龍灣站',     lat: 22.32350, lng: 114.21410 },
+        { name_tc: '創紀之城',     lat: 22.31350, lng: 114.22250 },
+        { name_tc: '觀塘市中心',   lat: 22.31230, lng: 114.22520 },
+        { name_tc: '藍田站',       lat: 22.30670, lng: 114.23320 }
+      ],
+      'X42C': [
+        { name_tc: '長亨巴士總站', lat: 22.35472, lng: 114.10035 },
+        { name_tc: '青康路長康邨', lat: 22.34990, lng: 114.10210 },
+        { name_tc: '青富苑',       lat: 22.34220, lng: 114.10720 },
+        { name_tc: '畢架山花園',   lat: 22.34220, lng: 114.16560 },
+        { name_tc: '黃大仙轉車站', lat: 22.34180, lng: 114.19380 },
+        { name_tc: '彩虹轉車站 - 碧海樓', lat: 22.33470, lng: 114.20390 },
+        { name_tc: '創紀之城',     lat: 22.31350, lng: 114.22250 },
+        { name_tc: '觀塘市中心',   lat: 22.31230, lng: 114.22520 },
+        { name_tc: '藍田站',       lat: 22.30670, lng: 114.23320 },
+        { name_tc: '油塘巴士總站', lat: 22.29580, lng: 114.23980 }
+      ]
+    };
+
+    const state = {
+      route: '42C',
+      lat: 22.35472,
+      lng: 114.10035,
+      alt: 68.0,
+      heading: 2.15,
+      pitch: 0,
+      speed: 0,
+      steer: 0,
+      doorsOpen: false,
+      passengers: 0,
+      camMode: 0,
+      stops: [],
+      routeNodes: [],
+      tlNodeSet: new Set(),
+      gantryNodeMap: new Map(),
+      routeSourceLabel: '載入中...',
+      tlSourceLabel: '內置香港真實路口',
+      stopIndex: 1,
+      nearestNodeIdx: 0,
+      routeCache: {},
+      viewDist: 340,
+      sse: 14,
+      resScale: 1.0,
+      roadHalfWidth: 5.2,
+      cutEnabled: true,
+      showChevrons: true,
+      showSigns: true,
+      showTrafficLights: true,
+      overcastSky: true,
+      currentInvEnu: Cesium.Matrix4.clone(Cesium.Matrix4.IDENTITY),
+      hasValidTrench: false,
+      lastBuildCenterIdx: -999,
+      lastBuildMs: 0,
+      newlySampledCount: 0,
+      sampleCursorOffset: -6,
+      lastTileRefreshMs: 0,
+      wheelGroundAlt: undefined,
+      snapGraceTimer: 2.5,
+      fpsFrames: 0,
+      fpsLastMs: performance.now(),
+      curFps: 0,
+      usingGlb: false
+    };
+
+    const input = { gas: false, brake: false, left: false, right: false };
+
+    let userStopPins = {};
+    try { userStopPins = JSON.parse(localStorage.getItem(STORAGE_KEY_PINS) || '{}'); } catch (_) {}
+    let savedOsmSignals = {};
+    try { savedOsmSignals = JSON.parse(localStorage.getItem(STORAGE_KEY_TL) || '{}'); } catch (_) {}
+    let savedOsmRoutes = {};
+    try { savedOsmRoutes = JSON.parse(localStorage.getItem(STORAGE_KEY_ROUTE) || '{}'); } catch (_) {}
+
+    // ===== 音效與粵語報站 =====
+    let audioCtx = null;
+    function unlockAudio() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playOctopusBeep(count = 1) {
+      if (!audioCtx) return;
+      for (let i = 0; i < count; i++) {
+        const t = audioCtx.currentTime + i * 0.22;
+        const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+        osc.type = 'sine'; osc.frequency.setValueAtTime(1180, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.exponentialRampToValueAtTime(0.14, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+        osc.connect(g); g.connect(audioCtx.destination);
+        osc.start(t); osc.stop(t + 0.12);
+      }
+    }
+    function playAirBrake() {
+      if (!audioCtx) return;
+      const dur = 0.24;
+      const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * dur, audioCtx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+      const src = audioCtx.createBufferSource(); src.buffer = buf;
+      const flt = audioCtx.createBiquadFilter(); flt.type = 'highpass'; flt.frequency.value = 2500;
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.06, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      src.connect(flt); flt.connect(g); g.connect(audioCtx.destination); src.start();
+    }
+    function announceStop(text) {
+      try {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'zh-HK'; u.rate = 1.04;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    }
+
+    let toastTimer = null;
+    function showToast(msg, ms = 2600) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+    }
+
+    function gpsMeters(lat1, lng1, lat2, lng2) {
+      const dLat = (lat2 - lat1) * 111320;
+      const dLng = (lng2 - lng1) * 111320 * Math.cos(((lat1 + lat2) / 2) * Math.PI / 180);
+      return Math.hypot(dLat, dLng);
+    }
+    function offsetLatLng(lat, lng, headingRad, meters) {
+      const dN = Math.cos(headingRad) * meters;
+      const dE = Math.sin(headingRad) * meters;
+      return {
+        lat: lat + dN / 111320,
+        lng: lng + dE / (111320 * Math.cos(lat * Math.PI / 180))
+      };
+    }
+    function angleDiff(a, b) {
+      let d = b - a;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      return d;
+    }
+
+    function estimateFallbackAlt(lat, lng) {
+      const z = getUnderFlyoverZone(lat, lng);
+      if (z) return z.groundAlt;
+      if (lng < 114.1038 && lat >= 22.3515 && lat <= 22.3575) return 68;
+      if (lng < 114.1080 && lat >  22.3575)                   return 9.5;
+      if (lng < 114.1055 && lat >= 22.3465 && lat <  22.3515) return 38;
+      if (lng < 114.1130 && lat <  22.3465)                   return 15;
+      if (lng > 114.1540 && lng <  114.1860 && lat > 22.337)  return 48;
+      if (lng >= 114.1980)                                    return 9.0;
+      return 11;
+    }
+
+    // ===== 初始化 CesiumJS（深灰實心地底球防白影）=====
+    Cesium.Ion.defaultAccessToken = '';
+    const viewer = new Cesium.Viewer('cesiumContainer', {
+      baseLayer: false,
+      terrain: undefined,
+      animation: false,
+      baseLayerPicker: false,
+      fullscreenButton: false,
+      geocoder: false,
+      homeButton: false,
+      infoBox: false,
+      sceneModePicker: false,
+      selectionIndicator: false,
+      timeline: false,
+      navigationHelpButton: false,
+      msaaSamples: 1,
+      contextOptions: { webgl: { powerPreference: 'high-performance' } }
+    });
+
+    viewer.resolutionScale = state.resScale;
+    viewer.scene.globe.show = true;
+    viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString('#323842');
+    viewer.scene.globe.enableLighting = false;
+    viewer.scene.skyBox.show = false;
+    viewer.scene.skyAtmosphere.show = false;
+    viewer.scene.sun.show = false;
+    viewer.scene.moon.show = false;
+    viewer.scene.fog.enabled = true;
+    viewer.scene.fog.density = 0.0022;
+    viewer.scene.fog.screenSpaceErrorFactor = 3.5;
+    viewer.scene.fog.minimumBrightness = 0.88;
+    viewer.clock.currentTime = Cesium.JulianDate.fromIso8601('2026-06-15T04:30:00Z');
+    viewer.clock.shouldAnimate = false;
+
+    function applySkyTone() {
+      const hex = state.overcastSky ? '#c5d0da' : '#9ecaf2';
+      viewer.scene.backgroundColor = Cesium.Color.fromCssColorString(hex);
+      document.body.style.background = hex;
+      const btn = document.getElementById('btn-sky-mode');
+      btn.textContent = state.overcastSky ? '☁️ 香港陰天寫實調' : '☀️ 晴朗天藍調';
+    }
+    applySkyTone();
+
+    // ===== 極速 12 段 GPU CustomShader 挖路槽 =====
+    let trenchShader = null;
+    function createFastTrenchCustomShader() {
+      const uniforms = {
+        u_cutEnabled: { type: Cesium.UniformType.FLOAT, value: 0.0 },
+        u_cutHeight:  { type: Cesium.UniformType.FLOAT, value: CUT_HEIGHT_M },
+        u_cutDepth:   { type: Cesium.UniformType.FLOAT, value: CUT_DEPTH_BELOW },
+        u_maxCutZ:    { type: Cesium.UniformType.FLOAT, value: 100.0 },
+        u_eyeToEnu:   { type: Cesium.UniformType.MAT4,  value: Cesium.Matrix4.clone(Cesium.Matrix4.IDENTITY) },
+        u_bounds:     { type: Cesium.UniformType.VEC4,  value: new Cesium.Cartesian4(-1, -1, 1, 1) }
+      };
+      for (let i = 0; i < SHADER_PTS_COUNT; i++) {
+        uniforms[`u_p${i}`] = { type: Cesium.UniformType.VEC4, value: new Cesium.Cartesian4(0, 0, -999, 5.45) };
+      }
+
+      let segChecks = '';
+      for (let i = 0; i < SHADER_PTS_COUNT - 1; i++) {
+        segChecks += `r = segCheck(p.xy, u_p${i}, u_p${i + 1}); if (r.x < best.x) best = r;\n`;
+      }
+
+      const fragGLSL = `
+        vec3 segCheck(vec2 p, vec4 a, vec4 b) {
+          vec2 ab = b.xy - a.xy;
+          float len2 = dot(ab, ab);
+          float t = (len2 > 0.001) ? clamp(dot(p - a.xy, ab) / len2, 0.0, 1.0) : 0.0;
+          vec2 d = p - (a.xy + ab * t);
+          return vec3(dot(d, d), mix(a.z, b.z, t), mix(a.w, b.w, t));
+        }
+
+        void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+          if (u_cutEnabled < 0.5) return;
+          vec3 p = (u_eyeToEnu * vec4(fsInput.attributes.positionEC, 1.0)).xyz;
+          if (p.z > u_maxCutZ || p.x < u_bounds.x || p.x > u_bounds.z || p.y < u_bounds.y || p.y > u_bounds.w) {
+            return;
+          }
+          vec3 best = vec3(1.0e6, -999.0, 5.45);
+          vec3 r;
+          ${segChecks}
+          if (best.x < best.z * best.z && p.z < best.y + u_cutHeight && p.z > best.y - u_cutDepth) {
+            discard;
+          }
+        }
+      `;
+
+      return new Cesium.CustomShader({
+        lightingModel: Cesium.LightingModel.UNLIT,
+        uniforms,
+        fragmentShaderText: fragGLSL
+      });
+    }
+
+    try { trenchShader = createFastTrenchCustomShader(); } catch (e) { console.error(e); }
+
+    const tmpEyeToEnu = new Cesium.Matrix4();
+    viewer.scene.preRender.addEventListener(() => {
+      if (!trenchShader) return;
+      const active = (state.cutEnabled && state.hasValidTrench) ? 1.0 : 0.0;
+      trenchShader.setUniform('u_cutEnabled', active);
+      if (active > 0.5) {
+        Cesium.Matrix4.multiply(state.currentInvEnu, viewer.camera.inverseViewMatrix, tmpEyeToEnu);
+        trenchShader.setUniform('u_eyeToEnu', tmpEyeToEnu);
+      }
+    });
+
+    // ===== 地政總署 3D 實景串流 =====
+    let activeTileset = null;
+    const badgeEl = document.getElementById('stream-badge');
+    const diagEl = document.getElementById('diag-log');
+
+    function updateStreamStatus(text, cls = '') {
+      badgeEl.textContent = text;
+      badgeEl.className = cls;
+      diagEl.textContent = text;
+    }
+
+    async function loadLandsDTileset(url) {
+      if (activeTileset) {
+        viewer.scene.primitives.remove(activeTileset);
+        activeTileset = null;
+      }
+      updateStreamStatus('⏳ 連接地政總署實景串流...');
+
+      try {
+        const tileset = await Cesium.Cesium3DTileset.fromUrl(url, {
+          maximumScreenSpaceError: state.sse,
+          cacheBytes: 112 * 1024 * 1024,
+          maximumCacheOverflowBytes: 40 * 1024 * 1024,
+          dynamicScreenSpaceError: true,
+          dynamicScreenSpaceErrorDensity: 0.0020,
+          dynamicScreenSpaceErrorFactor: 3.0,
+          dynamicScreenSpaceErrorHeightFalloff: 0.30,
+          foveatedScreenSpaceError: true,
+          foveatedConeSize: 0.38,
+          loadSiblings: false,
+          preferLeaves: true,
+          preloadWhenHidden: false,
+          preloadFlightDestinations: false,
+          skipLevelOfDetail: true,
+          baseScreenSpaceError: 512,
+          skipScreenSpaceErrorFactor: 12,
+          skipLevels: 1,
+          cullWithChildrenBounds: true,
+          cullRequestsWhileMoving: true,
+          cullRequestsWhileMovingMultiplier: 80.0
+        });
+
+        if (trenchShader) tileset.customShader = trenchShader;
+
+        tileset.tileLoad.addEventListener(() => {
+          const now = performance.now();
+          if (now - state.lastTileRefreshMs > 1000 && state.routeNodes.length > 2) {
+            state.lastTileRefreshMs = now;
+            const c = state.nearestNodeIdx;
+            const from = Math.max(0, c - 4);
+            const to   = Math.min(state.routeNodes.length - 1, c + 18);
+            for (let i = from; i <= to; i++) state.routeNodes[i].needRefresh = true;
+          }
+          state.newlySampledCount = Math.max(state.newlySampledCount, 1);
+        });
+
+        viewer.scene.primitives.add(tileset);
+        activeTileset = tileset;
+        updateStreamStatus(`✅ 380m 不斷路就緒（SSE ${state.sse}）`, 'ok');
+      } catch (err) {
+        updateStreamStatus(`⚠️ 3D 串流失敗：${String(err?.message || err).slice(0, 65)}`, 'err');
+      }
+    }
+
+    // ===== 參考圖同款深炭灰啞面瀝青 ＋ 黃金 > 箭咀 ＋ 香港路牌紋理 =====
+    function createRefStyleRoadUrl(withChevrons) {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#252930'; ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 4200; i++) {
+        const v = 32 + Math.floor(Math.random() * 14);
+        ctx.fillStyle = `rgb(${v},${v + 3},${v + 7})`;
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+      }
+      ctx.fillStyle = 'rgba(14,17,22,0.28)';
+      [78, 134, 224, 286, 378, 434].forEach(x => ctx.fillRect(x - 12, 0, 24, 512));
+
+      ctx.fillStyle = '#474f5c';
+      ctx.fillRect(0, 0, 14, 512); ctx.fillRect(498, 0, 14, 512);
+
+      ctx.fillStyle = '#cfa028';
+      ctx.fillRect(18, 0, 5, 512); ctx.fillRect(28, 0, 5, 512);
+      ctx.fillRect(479, 0, 5, 512); ctx.fillRect(489, 0, 5, 512);
+
+      ctx.fillStyle = 'rgba(232,238,244,0.88)';
+      for (let y = 26; y < 512; y += 128) {
+        ctx.fillRect(178, y, 5, 62);
+        ctx.fillRect(330, y, 5, 62);
+      }
+
+      ctx.fillStyle = 'rgba(220,226,232,0.45)';
+      ctx.beginPath();
+      ctx.moveTo(106, 84); ctx.lineTo(122, 118); ctx.lineTo(112, 118);
+      ctx.lineTo(112, 166); ctx.lineTo(100, 166); ctx.lineTo(100, 118);
+      ctx.lineTo(90, 118); ctx.closePath(); ctx.fill();
+
+      if (withChevrons) {
+        [108, 268, 428].forEach(cy => {
+          ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+          ctx.lineWidth = 17; ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
+          ctx.beginPath(); ctx.moveTo(74, cy + 28); ctx.lineTo(106, cy - 12); ctx.lineTo(138, cy + 28); ctx.stroke();
+          ctx.strokeStyle = '#f2b71d';
+          ctx.lineWidth = 13;
+          ctx.beginPath(); ctx.moveTo(74, cy + 24); ctx.lineTo(106, cy - 16); ctx.lineTo(138, cy + 24); ctx.stroke();
+        });
+      }
+      return c.toDataURL('image/png');
+    }
+    const roadTexWithChev = createRefStyleRoadUrl(true);
+    const roadTexClean    = createRefStyleRoadUrl(false);
+
+    function createSpeedSignUrl(numStr) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 256, 256);
+      ctx.beginPath(); ctx.arc(128, 128, 120, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.lineWidth = 28; ctx.strokeStyle = '#d61c2a'; ctx.stroke();
+      ctx.fillStyle = '#111827';
+      ctx.font = '900 118px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(numStr, 128, 136);
+      return c.toDataURL('image/png');
+    }
+    const speed50Url = createSpeedSignUrl('50');
+    const speed70Url = createSpeedSignUrl('70');
+
+    function createBendChevronUrl(isRightTurn) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#141820'; ctx.fillRect(0, 0, 256, 128);
+      ctx.fillStyle = '#f8fafc';
+      [42, 134].forEach(ox => {
+        ctx.beginPath();
+        if (isRightTurn) {
+          ctx.moveTo(ox, 10); ctx.lineTo(ox + 44, 10); ctx.lineTo(ox + 84, 64);
+          ctx.lineTo(ox + 44, 118); ctx.lineTo(ox, 118); ctx.lineTo(ox + 40, 64);
+        } else {
+          ctx.moveTo(ox + 84, 10); ctx.lineTo(ox + 40, 10); ctx.lineTo(ox, 64);
+          ctx.lineTo(ox + 40, 118); ctx.lineTo(ox + 84, 118); ctx.lineTo(ox + 44, 64);
+        }
+        ctx.closePath(); ctx.fill();
+      });
+      return c.toDataURL('image/png');
+    }
+    const bendLeftUrl  = createBendChevronUrl(false);
+    const bendRightUrl = createBendChevronUrl(true);
+
+    const gantryUrlCache = new Map();
+    function getGantrySignUrl(l1, l2) {
+      const k = l1 + '|' + l2;
+      if (gantryUrlCache.has(k)) return gantryUrlCache.get(k);
+      const c = document.createElement('canvas'); c.width = 512; c.height = 160;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#006837'; ctx.fillRect(0, 0, 512, 160);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 8; ctx.strokeRect(8, 8, 496, 144);
+      ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = 'bold 44px sans-serif'; ctx.fillText(l1, 256, 56);
+      ctx.font = 'bold 26px sans-serif'; ctx.fillStyle = '#fef08a'; ctx.fillText(l2, 256, 114);
+      const u = c.toDataURL('image/png');
+      gantryUrlCache.set(k, u);
+      return u;
+    }
+
+    // ===== 場景幾何管理 =====
+    let roadSurfacePrim = null;
+    let curbRailPrim = null;
+    let sign50Prim = null, sign70Prim = null, bendLPrim = null, bendRPrim = null;
+    let gantryBoardPrims = [];
+    let stopShelterPrim = null;
+    let tlPolePrim = null;
+    let stopLabelEntities = [];
+
+    const tlBulbCollection = viewer.scene.primitives.add(new Cesium.PointPrimitiveCollection());
+    let tlBulbRecords = [];
+
+    function getHeightExcludeList() {
+      const list = busParts.map(p => p.primitive);
+      if (glbBusModel) list.push(glbBusModel);
+      if (busShadowPrim) list.push(busShadowPrim);
+      if (roadSurfacePrim) list.push(roadSurfacePrim);
+      if (curbRailPrim) list.push(curbRailPrim);
+      if (sign50Prim) list.push(sign50Prim);
+      if (sign70Prim) list.push(sign70Prim);
+      if (bendLPrim) list.push(bendLPrim);
+      if (bendRPrim) list.push(bendRPrim);
+      if (stopShelterPrim) list.push(stopShelterPrim);
+      if (tlPolePrim) list.push(tlPolePrim);
+      for (const gp of gantryBoardPrims) list.push(gp);
+      return list;
+    }
+
+    function probeCleanRoadAlt(lat, lng, heading, exclude) {
+      if (!activeTileset) return undefined;
+      const zone = getUnderFlyoverZone(lat, lng);
+      const maxAllowed = zone ? zone.capAlt : 300;
+
+      const prevGlobe = viewer.scene.globe.show;
+      viewer.scene.globe.show = false;
+      const restoreCut = (trenchShader && state.cutEnabled && state.hasValidTrench);
+      if (restoreCut) trenchShader.setUniform('u_cutEnabled', 0.0);
+
+      try {
+        const offs = [-3.0, -1.5, 0, 1.5, 3.0];
+        const vals = [];
+        for (const off of offs) {
+          const pt = off === 0 ? { lat, lng } : offsetLatLng(lat, lng, heading + Math.PI / 2, off);
+          const h = viewer.scene.sampleHeight(Cesium.Cartographic.fromDegrees(pt.lng, pt.lat), exclude);
+          if (typeof h === 'number' && !isNaN(h) && h > 1.2 && h <= maxAllowed) vals.push(h);
+        }
+        if (vals.length > 0) {
+          vals.sort((a, b) => a - b);
+          if (vals.length >= 3 && (vals[1] - vals[0]) > 3.2) return vals[1];
+          return vals[0];
+        }
+
+        if (zone) {
+          const sideOffs = [-8.5, 8.5, -13.5, 13.5, -18.5, 18.5];
+          const sideVals = [];
+          for (const off of sideOffs) {
+            const pt = offsetLatLng(lat, lng, heading + Math.PI / 2, off);
+            const h = viewer.scene.sampleHeight(Cesium.Cartographic.fromDegrees(pt.lng, pt.lat), exclude);
+            if (typeof h === 'number' && !isNaN(h) && h > 2.5 && h <= maxAllowed) sideVals.push(h);
+          }
+          if (sideVals.length > 0) { sideVals.sort((a, b) => a - b); return sideVals[0]; }
+          return zone.groundAlt;
+        }
+        return undefined;
+      } finally {
+        viewer.scene.globe.show = prevGlobe;
+        if (restoreCut) trenchShader.setUniform('u_cutEnabled', 1.0);
+      }
+    }
+
+    function probeUnderWheelAlt(lat, lng, heading, exclude) {
+      if (!activeTileset) return undefined;
+      const zone = getUnderFlyoverZone(lat, lng);
+      const maxAllowed = zone ? zone.capAlt : 300;
+      const prevGlobe = viewer.scene.globe.show;
+      viewer.scene.globe.show = false;
+      const restoreCut = (trenchShader && state.cutEnabled && state.hasValidTrench);
+      if (restoreCut) trenchShader.setUniform('u_cutEnabled', 0.0);
+      try {
+        const pFwd = offsetLatLng(lat, lng, heading, 2.2);
+        const pBwd = offsetLatLng(lat, lng, heading + Math.PI, 2.2);
+        const pts = [[lng, lat], [pFwd.lng, pFwd.lat], [pBwd.lng, pBwd.lat]];
+        const vals = [];
+        for (const [plng, plat] of pts) {
+          const h = viewer.scene.sampleHeight(Cesium.Cartographic.fromDegrees(plng, plat), exclude);
+          if (typeof h === 'number' && !isNaN(h) && h > 1.2 && h <= maxAllowed) vals.push(h);
+        }
+        if (!vals.length) return zone ? zone.groundAlt : undefined;
+        vals.sort((a, b) => a - b);
+        if (vals.length === 3 && (vals[1] - vals[0]) > 2.8) return vals[1];
+        return vals[0];
+      } finally {
+        viewer.scene.globe.show = prevGlobe;
+        if (restoreCut) trenchShader.setUniform('u_cutEnabled', 1.0);
+      }
+    }
+
+    function stepIncrementalHeightSample() {
+      const nodes = state.routeNodes;
+      if (nodes.length < 2 || !activeTileset) return;
+
+      const center = state.nearestNodeIdx;
+      const startIdx = Math.max(0, center - WINDOW_BACK);
+      const endIdx   = Math.min(nodes.length - 1, center + WINDOW_AHEAD);
+
+      let targetIdx = -1;
+      for (let d = 0; d <= 18; d++) {
+        const f = center + d;
+        if (f <= endIdx && (nodes[f].needRefresh || !nodes[f].sampled)) { targetIdx = f; break; }
+      }
+      if (targetIdx === -1) {
+        for (let d = 1; d <= WINDOW_AHEAD; d++) {
+          const f = center + d;
+          if (f <= endIdx && !nodes[f].sampled) { targetIdx = f; break; }
+          const b = center - d;
+          if (d <= WINDOW_BACK && b >= startIdx && !nodes[b].sampled) { targetIdx = b; break; }
+        }
+      }
+      if (targetIdx === -1) {
+        state.sampleCursorOffset++;
+        if (state.sampleCursorOffset > 22) state.sampleCursorOffset = -6;
+        const cand = center + state.sampleCursorOffset;
+        if (cand >= startIdx && cand <= endIdx && (performance.now() - nodes[cand].lastSampleMs > 3800)) {
+          targetIdx = cand;
+        }
+      }
+      if (targetIdx === -1) return;
+
+      const n = nodes[targetIdx];
+      const h = probeCleanRoadAlt(n.lat, n.lng, n.heading, getHeightExcludeList());
+      n.lastSampleMs = performance.now();
+      n.needRefresh = false;
+
+      if (h !== undefined) {
+        const old = n.rawAlt;
+        if (!n.sampled) {
+          n.rawAlt = h; n.sampled = true; state.newlySampledCount++;
+        } else {
+          const diff = h - old;
+          if (diff < -0.08 && diff > -6.5) {
+            n.rawAlt = h;
+            if (Math.abs(diff) > 0.2) state.newlySampledCount++;
+          } else if (diff > 0.08 && diff < 2.2) {
+            n.rawAlt = old * 0.72 + h * 0.28;
+            if (Math.abs(n.rawAlt - old) > 0.2) state.newlySampledCount++;
+          }
+        }
+      }
+    }
+
+    function solveBridgeFreeElevations(nodes, startIdx, endIdx) {
+      const M = endIdx - startIdx + 1;
+      if (M <= 0) return;
+
+      for (let i = 0; i < M; i++) {
+        const n = nodes[startIdx + i];
+        const z = getUnderFlyoverZone(n.lat, n.lng);
+        if (z && n.sampled && n.rawAlt > z.capAlt) n.rawAlt = z.groundAlt;
+      }
+
+      const sampledIndices = [];
+      for (let i = 0; i < M; i++) if (nodes[startIdx + i].sampled) sampledIndices.push(i);
+
+      const validSample = new Array(M).fill(false);
+      for (let k = 0; k < sampledIndices.length; k++) {
+        const idx = sampledIndices[k];
+        const v = nodes[startIdx + idx].rawAlt;
+        if (k > 0 && k < sampledIndices.length - 1) {
+          const prevIdx = sampledIndices[k - 1], nextIdx = sampledIndices[k + 1];
+          const prevV = nodes[startIdx + prevIdx].rawAlt;
+          const nextV = nodes[startIdx + nextIdx].rawAlt;
+          if ((nextIdx - prevIdx) <= 7 && v < prevV - 3.5 && v < nextV - 3.5) continue;
+        }
+        validSample[idx] = true;
+      }
+
+      const raw = new Array(M);
+      const valIdxList = [];
+      for (let i = 0; i < M; i++) if (validSample[i]) valIdxList.push(i);
+
+      if (valIdxList.length === 0) {
+        for (let i = 0; i < M; i++) raw[i] = estimateFallbackAlt(nodes[startIdx + i].lat, nodes[startIdx + i].lng);
+      } else {
+        for (let i = 0; i < valIdxList[0]; i++) raw[i] = nodes[startIdx + valIdxList[0]].rawAlt;
+        for (let k = 0; k < valIdxList.length - 1; k++) {
+          const a = valIdxList[k], b = valIdxList[k + 1];
+          const va = nodes[startIdx + a].rawAlt, vb = nodes[startIdx + b].rawAlt;
+          for (let i = a; i <= b; i++) {
+            const t = (b === a) ? 0 : (i - a) / (b - a);
+            raw[i] = va + (vb - va) * t;
+          }
+        }
+        const lastI = valIdxList[valIdxList.length - 1];
+        for (let i = lastI; i < M; i++) raw[i] = nodes[startIdx + lastI].rawAlt;
+      }
+
+      const MAX_STEP = 1.05;
+      const fwd = new Array(M), bwd = new Array(M), env = new Array(M);
+      fwd[0] = raw[0];
+      for (let i = 1; i < M; i++) fwd[i] = Math.min(raw[i], fwd[i - 1] + MAX_STEP);
+      bwd[M - 1] = raw[M - 1];
+      for (let i = M - 2; i >= 0; i--) bwd[i] = Math.min(raw[i], bwd[i + 1] + MAX_STEP);
+      for (let i = 0; i < M; i++) env[i] = Math.min(fwd[i], bwd[i]);
+
+      const isRoof = new Array(M).fill(false);
+      for (let i = 0; i < M; i++) if (raw[i] - env[i] > 1.05) isRoof[i] = true;
+      const isRoofExp = isRoof.slice();
+      for (let i = 1; i < M - 1; i++) {
+        if (!isRoof[i] && (isRoof[i - 1] || isRoof[i + 1])) {
+          if (raw[i] - Math.min(env[i - 1], env[i + 1]) > 1.25) isRoofExp[i] = true;
+        }
+      }
+
+      const cleaned = raw.slice();
+      let i = 0;
+      while (i < M) {
+        if (!isRoofExp[i]) { i++; continue; }
+        const rStart = i;
+        while (i < M && isRoofExp[i]) i++;
+        const rEnd = i - 1;
+        const hasL = rStart > 0, hasR = rEnd < M - 1;
+        if (hasL && hasR) {
+          const va = cleaned[rStart - 1], vb = cleaned[rEnd + 1];
+          const span = (rEnd + 1) - (rStart - 1);
+          for (let k = rStart; k <= rEnd; k++) cleaned[k] = va + (vb - va) * ((k - (rStart - 1)) / span);
+        } else if (hasR) {
+          for (let k = rStart; k <= rEnd; k++) cleaned[k] = cleaned[rEnd + 1];
+        } else if (hasL) {
+          for (let k = rStart; k <= rEnd; k++) cleaned[k] = cleaned[rStart - 1];
+        }
+      }
+
+      const gw = [0.05, 0.11, 0.20, 0.28, 0.20, 0.11, 0.05];
+      for (let idx = 0; idx < M; idx++) {
+        let sum = 0;
+        for (let k = -3; k <= 3; k++) sum += cleaned[Math.max(0, Math.min(M - 1, idx + k))] * gw[k + 3];
+        const z = getUnderFlyoverZone(nodes[startIdx + idx].lat, nodes[startIdx + idx].lng);
+        nodes[startIdx + idx].alt = z ? Math.min(sum, z.capAlt - 0.8) : sum;
+        nodes[startIdx + idx].everBuilt = true;
+      }
+    }
+
+    function pushOrientedSignQuad(posArr, normArr, stArr, idxArr, vBase, cx, cy, cz, fx, fy, rx, ry, w, h) {
+      const hw = w * 0.5, hh = h * 0.5;
+      posArr.push(
+        cx - rx * hw, cy - ry * hw, cz - hh,
+        cx + rx * hw, cy + ry * hw, cz - hh,
+        cx + rx * hw, cy + ry * hw, cz + hh,
+        cx - rx * hw, cy - ry * hw, cz + hh
+      );
+      normArr.push(-fx,-fy,0, -fx,-fy,0, -fx,-fy,0, -fx,-fy,0);
+      stArr.push(0,0, 1,0, 1,1, 0,1);
+      idxArr.push(vBase, vBase+1, vBase+2,  vBase, vBase+2, vBase+3);
+      return vBase + 4;
+    }
+
+    function createTexturedQuadPrim(posArr, normArr, stArr, idxArr, imageUrl, enuMat, translucent = true) {
+      if (!posArr.length) return null;
+      const geom = new Cesium.Geometry({
+        attributes: {
+          position: new Cesium.GeometryAttribute({ componentDatatype: Cesium.ComponentDatatype.DOUBLE, componentsPerAttribute: 3, values: new Float64Array(posArr) }),
+          normal:   new Cesium.GeometryAttribute({ componentDatatype: Cesium.ComponentDatatype.FLOAT,  componentsPerAttribute: 3, values: new Float32Array(normArr) }),
+          st:       new Cesium.GeometryAttribute({ componentDatatype: Cesium.ComponentDatatype.FLOAT,  componentsPerAttribute: 2, values: new Float32Array(stArr) })
+        },
+        indices: new Uint16Array(idxArr),
+        primitiveType: Cesium.PrimitiveType.TRIANGLES,
+        boundingSphere: Cesium.BoundingSphere.fromVertices(posArr)
+      });
+      const prim = new Cesium.Primitive({
+        geometryInstances: new Cesium.GeometryInstance({ geometry: geom }),
+        appearance: new Cesium.MaterialAppearance({
+          material: Cesium.Material.fromType('Image', { image: imageUrl }),
+          flat: true, faceForward: true, translucent
+        }),
+        modelMatrix: enuMat,
+        asynchronous: false
+      });
+      viewer.scene.primitives.add(prim);
+      return prim;
+    }
+
+    // ===== 主重建：380m 不斷路 ＋ 急彎防打結數學鎖（零爆灰白牆！）＋ 12 段極速 GPU 挖槽 =====
+    function rebuildTrenchAndRoad() {
+      const nodes = state.routeNodes;
+      if (nodes.length < 2) return;
+
+      const centerIdx = state.nearestNodeIdx;
+      const startIdx  = Math.max(0, centerIdx - WINDOW_BACK);
+      const endIdx    = Math.min(nodes.length - 1, centerIdx + WINDOW_AHEAD);
+
+      solveBridgeFreeElevations(nodes, startIdx, endIdx);
+
+      const removePrim = (p) => { if (p) viewer.scene.primitives.remove(p); return null; };
+      roadSurfacePrim = removePrim(roadSurfacePrim);
+      curbRailPrim    = removePrim(curbRailPrim);
+      sign50Prim      = removePrim(sign50Prim);
+      sign70Prim      = removePrim(sign70Prim);
+      bendLPrim       = removePrim(bendLPrim);
+      bendRPrim       = removePrim(bendRPrim);
+      stopShelterPrim = removePrim(stopShelterPrim);
+      tlPolePrim      = removePrim(tlPolePrim);
+      for (const gp of gantryBoardPrims) viewer.scene.primitives.remove(gp);
+      gantryBoardPrims = [];
+      tlBulbCollection.removeAll();
+      tlBulbRecords = [];
+      for (const e of stopLabelEntities) viewer.entities.remove(e);
+      stopLabelEntities = [];
+
+      // 視覺深炭灰馬路延伸至 380m（車尾 100m 至車頭 280m，絕不斷路！）
+      const rStart = Math.max(0, centerIdx - ROAD_BACK);
+      const rEnd   = Math.min(nodes.length - 1, rStart + ROAD_NODES_COUNT - 1);
+
+      const anchor = nodes[centerIdx];
+      const anchorCart = Cesium.Cartesian3.fromDegrees(anchor.lng, anchor.lat, 0);
+      const enuMat = Cesium.Transforms.eastNorthUpToFixedFrame(anchorCart);
+      const invEnu = Cesium.Matrix4.inverse(enuMat, new Cesium.Matrix4());
+      Cesium.Matrix4.clone(invEnu, state.currentInvEnu);
+
+      const localPts = [];
+      for (let i = rStart; i <= rEnd; i++) {
+        const n = nodes[i];
+        const worldPt = Cesium.Cartesian3.fromDegrees(n.lng, n.lat, n.alt + 0.08);
+        localPts.push(Cesium.Matrix4.multiplyByPoint(invEnu, worldPt, new Cesium.Cartesian3()));
+      }
+
+      const hw = state.roadHalfWidth;
+      const cutHalfW = hw + 0.22; // 緊貼馬路邊，由 1.15m 深灰路肩 100% 密封！
+
+      // 極速 12 段 GPU 挖路槽集中鎖定喺車尾 40m 至車頭 180m（60 FPS 唔跌幀！）
+      if (trenchShader && localPts.length >= 2) {
+        const sRelStart = Math.max(0, (centerIdx - SHADER_BACK) - rStart);
+        const sRelEnd   = Math.min(localPts.length - 1, sRelStart + SHADER_SPAN);
+        let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9, maxZ = -1e9;
+        for (let k = 0; k < SHADER_PTS_COUNT; k++) {
+          const idx = Math.min(sRelEnd, sRelStart + Math.round((k / (SHADER_PTS_COUNT - 1)) * Math.max(1, sRelEnd - sRelStart)));
+          const pt = localPts[idx];
+          trenchShader.setUniform(`u_p${k}`, new Cesium.Cartesian4(pt.x, pt.y, pt.z, cutHalfW));
+          if (pt.x < minX) minX = pt.x; if (pt.x > maxX) maxX = pt.x;
+          if (pt.y < minY) minY = pt.y; if (pt.y > maxY) maxY = pt.y;
+          if (pt.z > maxZ) maxZ = pt.z;
+        }
+        const pad = cutHalfW + 3.0;
+        trenchShader.setUniform('u_bounds', new Cesium.Cartesian4(minX - pad, minY - pad, maxX + pad, maxY + pad));
+        trenchShader.setUniform('u_maxCutZ', maxZ + CUT_HEIGHT_M);
+        state.hasValidTrench = true;
+      }
+
+      const busStopLocalSet = new Set();
+      for (const s of state.stops) {
+        if (s.nodeIdx >= rStart && s.nodeIdx <= rEnd) {
+          busStopLocalSet.add(s.nodeIdx - rStart);
+          busStopLocalSet.add(s.nodeIdx - rStart - 1);
+        }
+      }
+
+      const segDirs = [];
+      for (let k = 0; k < localPts.length - 1; k++) {
+        const dx = localPts[k + 1].x - localPts[k].x;
+        const dy = localPts[k + 1].y - localPts[k].y;
+        const len = Math.hypot(dx, dy) || 1;
+        segDirs.push({ x: dx / len, y: dy / len, len });
+      }
+
+      // ===== 急彎防打結數學鎖（Anti-Bowtie）：計算每個轉角安全寬度，絕不爆出灰白斜牆！=====
+      const leftPts = [], rightPts = [], outerLeftPts = [], outerRightPts = [], centerRightVecs = [];
+      const outerHW = hw + SHOULDER_WIDTH_M;
+
+      for (let k = 0; k < localPts.length; k++) {
+        let tx, ty;
+        if (k === 0) { tx = segDirs[0].x; ty = segDirs[0].y; }
+        else if (k === localPts.length - 1) { tx = segDirs[segDirs.length - 1].x; ty = segDirs[segDirs.length - 1].y; }
+        else { tx = segDirs[k - 1].x + segDirs[k].x; ty = segDirs[k - 1].y + segDirs[k].y; }
+
+        const refD = segDirs[Math.min(k, segDirs.length - 1)];
+        const tLen = Math.hypot(tx, ty);
+        if (tLen < 0.12) { tx = refD.x; ty = refD.y; } else { tx /= tLen; ty /= tLen; }
+
+        const rx = ty, ry = -tx;
+        const cosA = Math.abs(rx * refD.y + ry * (-refD.x));
+        const miter = Math.min(1.18, 1.0 / Math.max(0.82, cosA));
+        const p = localPts[k];
+        centerRightVecs.push({ fx: tx, fy: ty, rx, ry });
+
+        leftPts.push({ x: p.x - rx * hw * miter, y: p.y - ry * hw * miter, z: p.z });
+        rightPts.push({ x: p.x + rx * hw * miter, y: p.y + ry * hw * miter, z: p.z });
+        outerLeftPts.push({ x: p.x - rx * outerHW * miter, y: p.y - ry * outerHW * miter, z: p.z - 0.18 });
+        outerRightPts.push({ x: p.x + rx * outerHW * miter, y: p.y + ry * outerHW * miter, z: p.z - 0.18 });
+      }
+
+      // 檢查每一段邊緣有冇因極端急彎而倒退重疊（如有即自動鎖正，100% 消滅反轉爆模！）
+      const clampNoFold = (arr) => {
+        for (let k = 0; k < arr.length - 1; k++) {
+          const d = segDirs[k];
+          const vx = arr[k + 1].x - arr[k].x, vy = arr[k + 1].y - arr[k].y;
+          const proj = vx * d.x + vy * d.y;
+          if (proj < 0.25) {
+            const fix = 0.25 - proj;
+            arr[k + 1].x += d.x * fix;
+            arr[k + 1].y += d.y * fix;
+          }
+        }
+      };
+      clampNoFold(leftPts); clampNoFold(rightPts);
+      clampNoFold(outerLeftPts); clampNoFold(outerRightPts);
+
+      if (state.cutEnabled && localPts.length >= 2) {
+        const rPos = [], rNorm = [], rSt = [], rIdx = []; let rv = 0;
+        const cPos = [], cCol = [], cIdx = []; let cv = 0;
+        const pushColoredQuad = (ax,ay,az, bx,by,bz, cx,cy,cz, dx,dy,dz, cr,cg,cb) => {
+          cPos.push(ax,ay,az, bx,by,bz, cx,cy,cz, dx,dy,dz);
+          cCol.push(cr,cg,cb,1, cr,cg,cb,1, cr,cg,cb,1, cr,cg,cb,1);
+          cIdx.push(cv, cv+1, cv+2,  cv, cv+2, cv+3);
+          cv += 4;
+        };
+
+        for (let k = 0; k < localPts.length - 1; k++) {
+          const l0 = leftPts[k], r0 = rightPts[k], l1 = leftPts[k + 1], r1 = rightPts[k + 1];
+          const ol0 = outerLeftPts[k], or0 = outerRightPts[k], ol1 = outerLeftPts[k + 1], or1 = outerRightPts[k + 1];
+          const z0 = l0.z - (k === 0 ? 0.12 : 0);
+          const z1 = l1.z - (k === localPts.length - 2 ? 0.14 : 0);
+
+          rPos.push(l0.x,l0.y,z0,  r0.x,r0.y,z0,  r1.x,r1.y,z1,  l1.x,l1.y,z1);
+          rNorm.push(0,0,1, 0,0,1, 0,0,1, 0,0,1);
+          rSt.push(0,0, 1,0, 1,1, 0,1);
+          rIdx.push(rv, rv+1, rv+2,  rv, rv+2, rv+3);
+          rv += 4;
+
+          // 低調深炭灰石屎路緣（1.15m，融和實景唔會發白搶眼！）
+          pushColoredQuad(ol0.x,ol0.y,ol0.z, l0.x,l0.y,z0+0.10, l1.x,l1.y,z1+0.10, ol1.x,ol1.y,ol1.z, 0.22,0.25,0.29);
+          pushColoredQuad(r0.x,r0.y,z0+0.10, or0.x,or0.y,or0.z, or1.x,or1.y,or1.z, r1.x,r1.y,z1+0.10, 0.22,0.25,0.29);
+
+          // 深灰護壆垂裙（封死斜坡縫隙）
+          const drop = 2.0;
+          pushColoredQuad(ol0.x,ol0.y,ol0.z-drop, ol0.x,ol0.y,ol0.z, ol1.x,ol1.y,ol1.z, ol1.x,ol1.y,ol1.z-drop, 0.18,0.21,0.25);
+          pushColoredQuad(or0.x,or0.y,or0.z, or0.x,or0.y,or0.z-drop, or1.x,or1.y,or1.z-drop, or1.x,or1.y,or1.z, 0.18,0.21,0.25);
+
+          if (state.showSigns) {
+            const rv0 = centerRightVecs[k], rv1 = centerRightVecs[k + 1];
+            const railOff = 0.22;
+            if (!busStopLocalSet.has(k)) {
+              const lx0 = l0.x - rv0.rx * railOff, ly0 = l0.y - rv0.ry * railOff;
+              const lx1 = l1.x - rv1.rx * railOff, ly1 = l1.y - rv1.ry * railOff;
+              pushColoredQuad(lx0,ly0,z0+0.50, lx1,ly1,z1+0.50, lx1,ly1,z1+0.72, lx0,ly0,z0+0.72, 0.70,0.74,0.79);
+              pushColoredQuad(lx0,ly0,z0+0.72, lx1,ly1,z1+0.72, lx1,ly1,z1+0.90, lx0,ly0,z0+0.90, 0.52,0.57,0.63);
+              pushColoredQuad(lx0-rv0.fx*0.07,ly0-rv0.fy*0.07,z0, lx0+rv0.fx*0.07,ly0+rv0.fy*0.07,z0, lx0+rv0.fx*0.07,ly0+rv0.fy*0.07,z0+0.86, lx0-rv0.fx*0.07,ly0-rv0.fy*0.07,z0+0.86, 0.40,0.44,0.50);
+            }
+            const rx0 = r0.x + rv0.rx * railOff, ry0 = r0.y + rv0.ry * railOff;
+            const rx1 = r1.x + rv1.rx * railOff, ry1 = r1.y + rv1.ry * railOff;
+            pushColoredQuad(rx0,ry0,z0+0.50, rx1,ry1,z1+0.50, rx1,ry1,z1+0.72, rx0,ry0,z0+0.72, 0.70,0.74,0.79);
+            pushColoredQuad(rx0,ry0,z0+0.72, rx1,ry1,z1+0.72, rx1,ry1,z1+0.90, rx0,ry0,z0+0.90, 0.52,0.57,0.63);
+            pushColoredQuad(rx0-rv0.fx*0.07,ry0-rv0.fy*0.07,z0, rx0+rv0.fx*0.07,ry0+rv0.fy*0.07,z0, rx0+rv0.fx*0.07,ry0+rv0.fy*0.07,z0+0.86, rx0-rv0.fx*0.07,ry0-rv0.fy*0.07,z0+0.86, 0.40,0.44,0.50);
+          }
+        }
+
+        const s50P = [], s50N = [], s50S = [], s50I = []; let v50 = 0;
+        const s70P = [], s70N = [], s70S = [], s70I = []; let v70 = 0;
+        const bLP  = [], bLN  = [], bLS  = [], bLI  = []; let vBL = 0;
+        const bRP  = [], bRN  = [], bRS  = [], bRI  = []; let vBR = 0;
+
+        if (state.showSigns) {
+          for (let k = 1; k < localPts.length - 1; k++) {
+            const gIdx = rStart + k;
+            const n = nodes[gIdx], lp = localPts[k], rv = centerRightVecs[k];
+
+            if (gIdx % 11 === 4 && !busStopLocalSet.has(k)) {
+              const sx = leftPts[k].x - rv.rx * 0.42, sy = leftPts[k].y - rv.ry * 0.42, sz = lp.z;
+              pushColoredQuad(sx-rv.rx*0.06,sy-rv.ry*0.06,sz, sx+rv.rx*0.06,sy+rv.ry*0.06,sz, sx+rv.rx*0.06,sy+rv.ry*0.06,sz+2.8, sx-rv.rx*0.06,sy-rv.ry*0.06,sz+2.8, 0.62,0.66,0.72);
+              const is70 = (n.lng >= 114.1065) || (n.lat < 22.3455);
+              if (is70) v70 = pushOrientedSignQuad(s70P, s70N, s70S, s70I, v70, sx, sy, sz + 3.0, rv.fx, rv.fy, rv.rx, rv.ry, 1.05, 1.05);
+              else      v50 = pushOrientedSignQuad(s50P, s50N, s50S, s50I, v50, sx, sy, sz + 3.0, rv.fx, rv.fy, rv.rx, rv.ry, 1.05, 1.05);
+            }
+
+            const turn = angleDiff(nodes[gIdx - 1].heading, nodes[Math.min(nodes.length - 1, gIdx + 1)].heading);
+            if (Math.abs(turn) > 0.14 && k % 2 === 0) {
+              const isRightTurn = (turn > 0);
+              const edgePt = isRightTurn ? leftPts[k] : rightPts[k];
+              const sideSign = isRightTurn ? -1 : 1;
+              const bx = edgePt.x + rv.rx * (0.42 * sideSign);
+              const by = edgePt.y + rv.ry * (0.42 * sideSign);
+              const bz = lp.z;
+              pushColoredQuad(bx-rv.rx*0.05,by-rv.ry*0.05,bz, bx+rv.rx*0.05,by+rv.ry*0.05,bz, bx+rv.rx*0.05,by+rv.ry*0.05,bz+1.45, bx-rv.rx*0.05,by-rv.ry*0.05,bz+1.45, 0.55,0.60,0.66);
+              if (isRightTurn) vBR = pushOrientedSignQuad(bRP, bRN, bRS, bRI, vBR, bx, by, bz + 1.55, rv.fx, rv.fy, rv.rx, rv.ry, 1.65, 0.82);
+              else             vBL = pushOrientedSignQuad(bLP, bLN, bLS, bLI, vBL, bx, by, bz + 1.55, rv.fx, rv.fy, rv.rx, rv.ry, 1.65, 0.82);
+            }
+
+            const gInfo = state.gantryNodeMap.get(gIdx);
+            if (gInfo) {
+              const lx = leftPts[k].x - rv.rx * 0.55, ly = leftPts[k].y - rv.ry * 0.55;
+              const rx = rightPts[k].x + rv.rx * 0.55, ry = rightPts[k].y + rv.ry * 0.55;
+              const gz = lp.z;
+              pushColoredQuad(lx-rv.rx*0.22,ly-rv.ry*0.22,gz, lx+rv.rx*0.22,ly+rv.ry*0.22,gz, lx+rv.rx*0.22,ly+rv.ry*0.22,gz+7.4, lx-rv.rx*0.22,ly-rv.ry*0.22,gz+7.4, 0.65,0.70,0.75);
+              pushColoredQuad(rx-rv.rx*0.22,ry-rv.ry*0.22,gz, rx+rv.rx*0.22,ry+rv.ry*0.22,gz, rx+rv.rx*0.22,ry+rv.ry*0.22,gz+7.4, rx-rv.rx*0.22,ry-rv.ry*0.22,gz+7.4, 0.65,0.70,0.75);
+              pushColoredQuad(lx,ly,gz+6.9, rx,ry,gz+6.9, rx,ry,gz+7.35, lx,ly,gz+7.35, 0.65,0.70,0.75);
+              const gp = [], gn = [], gs = [], gi = [];
+              pushOrientedSignQuad(gp, gn, gs, gi, 0, lp.x, lp.y, gz + 6.8, rv.fx, rv.fy, rv.rx, rv.ry, 8.6, 2.25);
+              const gPrim = createTexturedQuadPrim(gp, gn, gs, gi, getGantrySignUrl(gInfo.l1, gInfo.l2), enuMat, false);
+              if (gPrim) gantryBoardPrims.push(gPrim);
+            }
+          }
+        }
+
+        roadSurfacePrim = createTexturedQuadPrim(rPos, rNorm, rSt, rIdx, state.showChevrons ? roadTexWithChev : roadTexClean, enuMat, false);
+
+        if (cPos.length > 0) {
+          const cGeom = new Cesium.Geometry({
+            attributes: {
+              position: new Cesium.GeometryAttribute({ componentDatatype: Cesium.ComponentDatatype.DOUBLE, componentsPerAttribute: 3, values: new Float64Array(cPos) }),
+              color:    new Cesium.GeometryAttribute({ componentDatatype: Cesium.ComponentDatatype.FLOAT,  componentsPerAttribute: 4, values: new Float32Array(cCol) })
+            },
+            indices: new Uint16Array(cIdx),
+            primitiveType: Cesium.PrimitiveType.TRIANGLES,
+            boundingSphere: Cesium.BoundingSphere.fromVertices(cPos)
+          });
+          curbRailPrim = new Cesium.Primitive({
+            geometryInstances: new Cesium.GeometryInstance({ geometry: cGeom }),
+            appearance: new Cesium.PerInstanceColorAppearance({ flat: true, faceForward: true, translucent: false }),
+            modelMatrix: enuMat,
+            asynchronous: false
+          });
+          viewer.scene.primitives.add(curbRailPrim);
+        }
+
+        sign50Prim = createTexturedQuadPrim(s50P, s50N, s50S, s50I, speed50Url, enuMat, true);
+        sign70Prim = createTexturedQuadPrim(s70P, s70N, s70S, s70I, speed70Url, enuMat, true);
+        bendLPrim  = createTexturedQuadPrim(bLP,  bLN,  bLS,  bLI,  bendLeftUrl,  enuMat, false);
+        bendRPrim  = createTexturedQuadPrim(bRP,  bRN,  bRS,  bRI,  bendRightUrl, enuMat, false);
+      }
+
+      // 真實香港路口紅綠燈
+      if (state.showTrafficLights && state.tlNodeSet.size > 0) {
+        const tlInstances = [];
+        let tlIdx = 0;
+        for (let i = startIdx; i <= endIdx; i++) {
+          if (!state.tlNodeSet.has(i)) continue;
+          const n = nodes[i];
+          const polePos = offsetLatLng(n.lat, n.lng, n.heading - Math.PI / 2, hw + 0.50);
+          const hprTL = new Cesium.HeadingPitchRoll(n.heading - Math.PI / 2, 0, 0);
+
+          for (let seg = 0; seg < 6; seg++) {
+            const pCart = Cesium.Cartesian3.fromDegrees(polePos.lng, polePos.lat, n.alt + 0.30 + seg * 0.60);
+            tlInstances.push(new Cesium.GeometryInstance({
+              geometry: Cesium.BoxGeometry.fromDimensions({ dimensions: new Cesium.Cartesian3(0.22, 0.22, 0.60), vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT }),
+              modelMatrix: Cesium.Transforms.headingPitchRollToFixedFrame(pCart, hprTL),
+              attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString(seg % 2 === 0 ? '#111827' : '#f8fafc')) }
+            }));
+          }
+          const boxCart = Cesium.Cartesian3.fromDegrees(polePos.lng, polePos.lat, n.alt + 4.15);
+          tlInstances.push(new Cesium.GeometryInstance({
+            geometry: Cesium.BoxGeometry.fromDimensions({ dimensions: new Cesium.Cartesian3(0.34, 0.48, 1.36), vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT }),
+            modelMatrix: Cesium.Transforms.headingPitchRollToFixedFrame(boxCart, hprTL),
+            attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString('#0f172a')) }
+          }));
+
+          const facePos = offsetLatLng(polePos.lat, polePos.lng, n.heading + Math.PI, 0.24);
+          const bulbScale = new Cesium.NearFarScalar(15, 1.4, 220, 0.35);
+          const rPt = tlBulbCollection.add({ position: Cesium.Cartesian3.fromDegrees(facePos.lng, facePos.lat, n.alt + 4.55), pixelSize: 9.5, color: Cesium.Color.DARKRED, scaleByDistance: bulbScale });
+          const aPt = tlBulbCollection.add({ position: Cesium.Cartesian3.fromDegrees(facePos.lng, facePos.lat, n.alt + 4.15), pixelSize: 9.5, color: Cesium.Color.fromCssColorString('#3a2500'), scaleByDistance: bulbScale });
+          const gPt = tlBulbCollection.add({ position: Cesium.Cartesian3.fromDegrees(facePos.lng, facePos.lat, n.alt + 3.75), pixelSize: 9.5, color: Cesium.Color.LIME, scaleByDistance: bulbScale });
+          tlBulbRecords.push({ rPt, aPt, gPt, phaseOffset: ((tlIdx++) % 2) * 12.0 });
+        }
+        if (tlInstances.length > 0) {
+          tlPolePrim = new Cesium.Primitive({
+            geometryInstances: tlInstances,
+            appearance: new Cesium.PerInstanceColorAppearance({ flat: true, translucent: false }),
+            asynchronous: false
+          });
+          viewer.scene.primitives.add(tlPolePrim);
+        }
+      }
+
+      // 紅框有蓋香港候車亭 ＋ 黃格泊車位
+      const shelterInst = [];
+      for (let sIdx = 0; sIdx < state.stops.length; sIdx++) {
+        const s = state.stops[sIdx];
+        if (s.nodeIdx < startIdx || s.nodeIdx > endIdx) continue;
+        const n = nodes[s.nodeIdx];
+        const stopAlt = n.alt + 0.08;
+        const isNext = (sIdx === state.stopIndex);
+        const hprS = new Cesium.HeadingPitchRoll(s.roadHeading - Math.PI / 2, 0, 0);
+
+        const bayCenter = s.pinned
+          ? { lat: s.roadLat, lng: s.roadLng }
+          : offsetLatLng(n.lat, n.lng, n.heading - Math.PI / 2, hw * 0.54);
+        const shPos = offsetLatLng(n.lat, n.lng, n.heading - Math.PI / 2, hw + 0.90);
+        const polePos = offsetLatLng(shPos.lat, shPos.lng, n.heading, 4.2);
+
+        shelterInst.push(new Cesium.GeometryInstance({
+          geometry: Cesium.BoxGeometry.fromDimensions({ dimensions: new Cesium.Cartesian3(13.0, 2.8, 0.04), vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT }),
+          modelMatrix: Cesium.Transforms.headingPitchRollToFixedFrame(Cesium.Cartesian3.fromDegrees(bayCenter.lng, bayCenter.lat, stopAlt + 0.05), hprS),
+          attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString(isNext ? '#facc15' : '#ca8a04').withAlpha(0.75)) }
+        }));
+        shelterInst.push(new Cesium.GeometryInstance({
+          geometry: Cesium.BoxGeometry.fromDimensions({ dimensions: new Cesium.Cartesian3(6.2, 1.85, 0.16), vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT }),
+          modelMatrix: Cesium.Transforms.headingPitchRollToFixedFrame(Cesium.Cartesian3.fromDegrees(shPos.lng, shPos.lat, stopAlt + 2.95), hprS),
+          attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString('#c8102e')) }
+        }));
+        const backPos = offsetLatLng(shPos.lat, shPos.lng, n.heading - Math.PI / 2, 0.72);
+        shelterInst.push(new Cesium.GeometryInstance({
+          geometry: Cesium.BoxGeometry.fromDimensions({ dimensions: new Cesium.Cartesian3(5.8, 0.14, 2.2), vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT }),
+          modelMatrix: Cesium.Transforms.headingPitchRollToFixedFrame(Cesium.Cartesian3.fromDegrees(backPos.lng, backPos.lat, stopAlt + 1.55), hprS),
+          attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString('#334155').withAlpha(0.78)) }
+        }));
+        shelterInst.push(new Cesium.GeometryInstance({
+          geometry: Cesium.BoxGeometry.fromDimensions({ dimensions: new Cesium.Cartesian3(0.28, 0.28, 3.2), vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT }),
+          modelMatrix: Cesium.Transforms.headingPitchRollToFixedFrame(Cesium.Cartesian3.fromDegrees(polePos.lng, polePos.lat, stopAlt + 1.6), hprS),
+          attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString('#dc2626')) }
+        }));
+
+        const lbl = viewer.entities.add({
+          position: Cesium.Cartesian3.fromDegrees(shPos.lng, shPos.lat, stopAlt + 4.8),
+          label: {
+            text: (isNext ? '▶ ' : '') + `🚌 ${s.name_tc}` + (s.pinned ? ' 📍' : ''),
+            font: isNext ? 'bold 14px sans-serif' : 'bold 11.5px sans-serif',
+            fillColor: isNext ? Cesium.Color.YELLOW : Cesium.Color.WHITE,
+            outlineColor: Cesium.Color.BLACK,
+            outlineWidth: 4,
+            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+            verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+            disableDepthTestDistance: 100
+          }
+        });
+        stopLabelEntities.push(lbl);
+      }
+
+      if (shelterInst.length > 0) {
+        stopShelterPrim = new Cesium.Primitive({
+          geometryInstances: shelterInst,
+          appearance: new Cesium.PerInstanceColorAppearance({ flat: true, translucent: true }),
+          asynchronous: false
+        });
+        viewer.scene.primitives.add(stopShelterPrim);
+      }
+
+      state.lastBuildCenterIdx = centerIdx;
+      state.lastBuildMs = performance.now();
+      state.newlySampledCount = 0;
+    }
+
+    // ===== OSM Overpass 通用查詢 =====
+    let mirrorCursor = 0;
+    async function queryOverpass(ql, timeoutMs = 15000) {
+      for (let i = 0; i < OVERPASS_URLS.length; i++) {
+        const url = OVERPASS_URLS[(mirrorCursor + i) % OVERPASS_URLS.length];
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), timeoutMs);
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'data=' + encodeURIComponent(ql),
+            signal: ctrl.signal
+          });
+          clearTimeout(t);
+          if (res.ok) { mirrorCursor = (mirrorCursor + i + 1) % OVERPASS_URLS.length; return await res.json(); }
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    // ===== 強效「死圈＋室內掉頭＋私家內街突刺」清道夫（徹底醫好長安與青衣花園大亂！）=====
+    function pruneAllLoopsAndSpurs(pts) {
+      if (pts.length < 12) return pts;
+      let cur = pts.slice();
+
+      for (let pass = 0; pass < 4; pass++) {
+        const cum = [0];
+        for (let i = 1; i < cur.length; i++) {
+          cum.push(cum[i - 1] + gpsMeters(cur[i - 1][0], cur[i - 1][1], cur[i][0], cur[i][1]));
+        }
+        let changed = false;
+        const next = [];
+        for (let i = 0; i < cur.length; i++) {
+          next.push(cur[i]);
+          let cutTo = -1;
+          for (let j = i + 4; j < cur.length; j++) {
+            const loopLen = cum[j] - cum[i];
+            if (loopLen > 1250) break;
+            if (loopLen < 45) continue;
+            const dDirect = gpsMeters(cur[i][0], cur[i][1], cur[j][0], cur[j][1]);
+            // 1. 任何 180° 室內掉頭或迴旋處死圈（起點同終點距離 < 38m）-> 一刀剪平！
+            // 2. 任何兜入青衣花園內街再兜出嚟嘅突刺（行咗 >2.3 倍冤枉路但直線距離 < 110m）-> 一刀拉直！
+            if (dDirect < 38 || (dDirect < 110 && loopLen / Math.max(1, dDirect) > 2.35)) {
+              cutTo = j;
+            }
+          }
+          if (cutTo > i) {
+            // 若跨越距離超過 25m，補入平滑中繼點防直線過長
+            const dGap = gpsMeters(cur[i][0], cur[i][1], cur[cutTo][0], cur[cutTo][1]);
+            if (dGap > 20) {
+              const steps = Math.ceil(dGap / 12);
+              for (let s = 1; s < steps; s++) {
+                const t = s / steps;
+                next.push([
+                  cur[i][0] + (cur[cutTo][0] - cur[i][0]) * t,
+                  cur[i][1] + (cur[cutTo][1] - cur[i][1]) * t
+                ]);
+              }
+            }
+            i = cutTo - 1;
+            changed = true;
+          }
+        }
+        cur = next;
+        if (!changed) break;
+      }
+      return cur;
+    }
+
+    // 重寫 OSM 真實香港巴士專線接龍器（支援無序路段自動接龍！）
+    function chainOsmWaysFromStart(wayMembers, startStop) {
+      const segs = wayMembers
+        .filter(m => m.type === 'way' && Array.isArray(m.geometry) && m.geometry.length >= 2)
+        .map(m => m.geometry.map(pt => [pt.lat, pt.lon]));
+      if (segs.length < 12) return null;
+
+      // 搵出最貼近長亨起點嘅嗰一段作為接龍頭
+      let firstIdx = 0, bestStartD = Infinity;
+      for (let i = 0; i < segs.length; i++) {
+        for (const pt of segs[i]) {
+          const d = gpsMeters(pt[0], pt[1], startStop.lat, startStop.lng);
+          if (d < bestStartD) { bestStartD = d; firstIdx = i; }
+        }
+      }
+      if (bestStartD > 850) return null;
+
+      const used = new Uint8Array(segs.length);
+      used[firstIdx] = 1;
+      let chain = segs[firstIdx].slice();
+
+      // 校正第一段頭尾：遠離起點嗰端排尾
+      if (gpsMeters(chain[0][0], chain[0][1], startStop.lat, startStop.lng) >
+          gpsMeters(chain[chain.length - 1][0], chain[chain.length - 1][1], startStop.lat, startStop.lng)) {
+        chain.reverse();
+      }
+
+      for (let step = 0; step < segs.length; step++) {
+        const tip = chain[chain.length - 1];
+        let bestI = -1, bestD = 120, bestRev = false;
+        for (let i = 0; i < segs.length; i++) {
+          if (used[i]) continue;
+          const s = segs[i];
+          const d0 = gpsMeters(tip[0], tip[1], s[0][0], s[0][1]);
+          const d1 = gpsMeters(tip[0], tip[1], s[s.length - 1][0], s[s.length - 1][1]);
+          if (d0 < bestD) { bestD = d0; bestI = i; bestRev = false; }
+          if (d1 < bestD) { bestD = d1; bestI = i; bestRev = true; }
+        }
+        if (bestI === -1) break;
+        used[bestI] = 1;
+        const add = bestRev ? segs[bestI].slice().reverse() : segs[bestI];
+        for (const pt of add) {
+          if (gpsMeters(chain[chain.length - 1][0], chain[chain.length - 1][1], pt[0], pt[1]) > 1.5) {
+            chain.push(pt);
+          }
+        }
+      }
+      return chain;
+    }
+
+    async function fetchOsmRealBusRoute(routeNo, rawStops) {
+      if (savedOsmRoutes[routeNo] && savedOsmRoutes[routeNo].length > 80) {
+        return { lineGps: savedOsmRoutes[routeNo], source: `OSM 香港真實 ${routeNo}（已快取＋露天順過）` };
+      }
+
+      const ql = `[out:json][timeout:16];relation["type"="route"]["route"="bus"]["ref"="${routeNo}"](22.28,114.08,22.39,114.26);out tags geom;`;
+      const json = await queryOverpass(ql, 16000);
+      if (!json?.elements?.length) return null;
+
+      const startStop = rawStops[0], endStop = rawStops[rawStops.length - 1];
+      let bestLine = null, bestScore = -1;
+
+      for (const rel of json.elements) {
+        if (rel.type !== 'relation' || !Array.isArray(rel.members)) continue;
+        const tags = rel.tags || {};
+        if (tags.from && (tags.from.includes('藍田') || tags.from.includes('油塘') || tags.from.includes('Lam Tin') || tags.from.includes('Yau Tong'))) continue;
+
+        const wayMembers = rel.members.filter(m =>
+          m.type === 'way' && !(m.role || '').includes('platform') && m.role !== 'stop'
+        );
+        const chained = chainOsmWaysFromStart(wayMembers, startStop);
+        if (!chained || chained.length < 80) continue;
+
+        const dEnd = gpsMeters(chained[chained.length - 1][0], chained[chained.length - 1][1], endStop.lat, endStop.lng);
+        if (dEnd > 1400) continue;
+
+        const cleaned = pruneAllLoopsAndSpurs(chained);
+        let totalLen = 0;
+        for (let i = 0; i < cleaned.length - 1; i++) totalLen += gpsMeters(cleaned[i][0], cleaned[i][1], cleaned[i + 1][0], cleaned[i + 1][1]);
+        if (totalLen < 13000 || totalLen > 28000) continue;
+
+        let hitStops = 0;
+        for (const st of rawStops) {
+          for (let i = 0; i < cleaned.length; i += 2) {
+            if (gpsMeters(st.lat, st.lng, cleaned[i][0], cleaned[i][1]) < 180) { hitStops++; break; }
+          }
+        }
+        const ratio = hitStops / rawStops.length;
+        if (ratio < 0.72) continue;
+
+        const score = ratio * 1000 - totalLen * 0.002;
+        if (score > bestScore) { bestScore = score; bestLine = cleaned; }
+      }
+
+      if (bestLine) {
+        const compact = bestLine.map(p => [Number(p[0].toFixed(5)), Number(p[1].toFixed(5))]);
+        savedOsmRoutes[routeNo] = compact;
+        try { localStorage.setItem(STORAGE_KEY_ROUTE, JSON.stringify(savedOsmRoutes)); } catch (_) {}
+        return { lineGps: compact, source: `OSM 香港真實 ${routeNo}（露天順過長安）` };
+      }
+      return null;
+    }
+
+    // ===== 強化主幹 OSRM 後備：略過室內長安總站與近距離雜訊內街站，絕不兜入青衣花園死圈！=====
+    async function fetchSmartOsrmFallback(rawStops) {
+      // 抽樣 380m 主幹骨幹站點（保留起點與終點，略過會逼入空心商場樓底嘅中途長安總站！）
+      const anchors = [rawStops[0]];
+      for (let i = 1; i < rawStops.length - 1; i++) {
+        const st = rawStops[i];
+        if (st.name_tc.includes('長安') || st.name_tc.includes('總站')) continue;
+        const last = anchors[anchors.length - 1];
+        if (gpsMeters(last.lat, last.lng, st.lat, st.lng) >= 380) {
+          anchors.push(st);
+        }
+      }
+      anchors.push(rawStops[rawStops.length - 1]);
+
+      const coordStr = anchors.map(s => `${s.lng.toFixed(5)},${s.lat.toFixed(5)}`).join(';');
+      const radiuses = anchors.map(() => '45').join(';');
+      const urls = [
+        `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&continue_straight=true&radiuses=${radiuses}`,
+        `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&continue_straight=true`
+      ];
+      for (const u of urls) {
+        try {
+          const r = await fetch(u);
+          if (!r.ok) continue;
+          const j = await r.json();
+          const coords = j.routes?.[0]?.geometry?.coordinates;
+          if (coords && coords.length > 2) {
+            const rawLine = coords.map(c => [c[1], c[0]]);
+            const cleaned = pruneAllLoopsAndSpurs(rawLine);
+            return { lineGps: cleaned, source: '主幹順滑 OSRM（已略過室內掉頭與內街兜圈）' };
+          }
+        } catch (_) {}
+      }
+      return { lineGps: rawStops.map(s => [s.lat, s.lng]), source: '基本站點連線' };
+    }
+
+    // ===== OSM 真實香港紅綠燈與高速公路龍門架匹配 =====
+    function matchSignalsToRouteNodes(coordsList, nodes) {
+      const matched = [];
+      for (const [slat, slng] of coordsList) {
+        let bestI = -1, bestD = 32;
+        for (let i = 3; i < nodes.length - 3; i++) {
+          if (Math.abs(nodes[i].lat - slat) > 0.00045 || Math.abs(nodes[i].lng - slng) > 0.00045) continue;
+          const d = gpsMeters(slat, slng, nodes[i].lat, nodes[i].lng);
+          if (d < bestD) { bestD = d; bestI = i; }
+        }
+        if (bestI >= 0) matched.push(bestI);
+      }
+      matched.sort((a, b) => a - b);
+      const set = new Set();
+      let lastIdx = -99;
+      for (const idx of matched) { if (idx - lastIdx >= 6) { set.add(idx); lastIdx = idx; } }
+      return set;
+    }
+
+    function matchGantriesToRouteNodes(routeNo, nodes) {
+      const map = new Map();
+      for (const g of (HK_GANTRIES[routeNo] || [])) {
+        let bestI = -1, bestD = 450;
+        for (let i = 4; i < nodes.length - 4; i++) {
+          const d = gpsMeters(g.lat, g.lng, nodes[i].lat, nodes[i].lng);
+          if (d < bestD) { bestD = d; bestI = i; }
+        }
+        if (bestI >= 0) map.set(bestI, g);
+      }
+      return map;
+    }
+
+    async function loadRealHongKongTrafficLights(routeNo, nodes) {
+      if (savedOsmSignals[routeNo] && savedOsmSignals[routeNo].length > 0) {
+        const set = matchSignalsToRouteNodes(savedOsmSignals[routeNo], nodes);
+        if (state.route === routeNo) {
+          state.tlNodeSet = set;
+          state.tlSourceLabel = `OSM 真實路口（${set.size} 組｜已快取）`;
+          document.getElementById('tl-status-line').textContent = `🚦 紅綠燈來源：${state.tlSourceLabel}`;
+          rebuildTrenchAndRoad();
+        }
+        return;
+      }
+
+      const fbSet = matchSignalsToRouteNodes(BUILTIN_HK_SIGNALS, nodes);
+      if (state.route === routeNo) {
+        state.tlNodeSet = fbSet;
+        state.tlSourceLabel = `內置香港大路口（${fbSet.size} 組｜同步 OSM 中...）`;
+        document.getElementById('tl-status-line').textContent = `🚦 紅綠燈來源：${state.tlSourceLabel}`;
+      }
+
+      const samplePts = [];
+      for (let i = 0; i < nodes.length; i += 20) samplePts.push([nodes[i].lat, nodes[i].lng]);
+      if (nodes.length > 1) samplePts.push([nodes[nodes.length - 1].lat, nodes[nodes.length - 1].lng]);
+      const mid = Math.ceil(samplePts.length / 2);
+      const chunks = [samplePts.slice(0, mid), samplePts.slice(Math.max(0, mid - 1))];
+      const allCoords = [];
+
+      for (const ch of chunks) {
+        if (ch.length < 2) continue;
+        const polyStr = ch.map(p => `${p[0].toFixed(5)},${p[1].toFixed(5)}`).join(',');
+        const ql = `[out:json][timeout:14];node["highway"="traffic_signals"](around:38,${polyStr});out;`;
+        const json = await queryOverpass(ql, 14000);
+        if (json?.elements) {
+          for (const el of json.elements) {
+            if (typeof el.lat === 'number' && typeof el.lon === 'number') allCoords.push([el.lat, el.lon]);
+          }
+        }
+      }
+
+      if (allCoords.length > 0) {
+        savedOsmSignals[routeNo] = allCoords;
+        try { localStorage.setItem(STORAGE_KEY_TL, JSON.stringify(savedOsmSignals)); } catch (_) {}
+        const osmSet = matchSignalsToRouteNodes(allCoords, nodes);
+        if (state.route === routeNo) {
+          state.tlNodeSet = osmSet;
+          state.tlSourceLabel = `OSM 全線真實香港路口（${osmSet.size} 組）`;
+          document.getElementById('tl-status-line').textContent = `🚦 紅綠燈來源：${state.tlSourceLabel}`;
+          rebuildTrenchAndRoad();
+        }
+      }
+    }
+
+    const TL_RED_ON  = Cesium.Color.fromCssColorString('#ff2424');
+    const TL_RED_OFF = Cesium.Color.fromCssColorString('#360808');
+    const TL_AMB_ON  = Cesium.Color.fromCssColorString('#ffbe00');
+    const TL_AMB_OFF = Cesium.Color.fromCssColorString('#382400');
+    const TL_GRN_ON  = Cesium.Color.fromCssColorString('#22ff55');
+    const TL_GRN_OFF = Cesium.Color.fromCssColorString('#083315');
+
+    function updateTrafficLightBulbs(nowSec) {
+      for (const rec of tlBulbRecords) {
+        const c = (nowSec + rec.phaseOffset) % 24.0;
+        if (c < 11.0)      { rec.rPt.color = TL_RED_OFF; rec.aPt.color = TL_AMB_OFF; rec.gPt.color = TL_GRN_ON; }
+        else if (c < 13.5) { rec.rPt.color = TL_RED_OFF; rec.aPt.color = TL_AMB_ON;  rec.gPt.color = TL_GRN_OFF; }
+        else if (c < 22.5) { rec.rPt.color = TL_RED_ON;  rec.aPt.color = TL_AMB_OFF; rec.gPt.color = TL_GRN_OFF; }
+        else               { rec.rPt.color = TL_RED_ON;  rec.aPt.color = TL_AMB_ON;  rec.gPt.color = TL_GRN_OFF; }
+      }
+    }
+
+    // ===== 12.8 米精細紅巴 ＋ 車底貼地黑色柔影 =====
+    const busParts = [];
+    let glbBusModel = null;
+    let busShadowPrim = null;
+
+    function addBusBox(dx, dy, dz, ox, oy, oz, cssColor) {
+      const geom = Cesium.BoxGeometry.fromDimensions({
+        dimensions: new Cesium.Cartesian3(dx, dy, dz),
+        vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT
+      });
+      const prim = new Cesium.Primitive({
+        geometryInstances: new Cesium.GeometryInstance({
+          geometry: geom,
+          attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString(cssColor)) }
+        }),
+        appearance: new Cesium.PerInstanceColorAppearance({ flat: false, translucent: false }),
+        asynchronous: false
+      });
+      viewer.scene.primitives.add(prim);
+      busParts.push({ primitive: prim, localMat: Cesium.Matrix4.fromTranslation(new Cesium.Cartesian3(ox, oy, oz)) });
+    }
+
+    busShadowPrim = new Cesium.Primitive({
+      geometryInstances: new Cesium.GeometryInstance({
+        geometry: Cesium.BoxGeometry.fromDimensions({ dimensions: new Cesium.Cartesian3(13.4, 3.05, 0.04), vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT }),
+        attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.BLACK.withAlpha(0.55)) }
+      }),
+      appearance: new Cesium.PerInstanceColorAppearance({ flat: true, translucent: true }),
+      asynchronous: false
+    });
+    viewer.scene.primitives.add(busShadowPrim);
+    const busShadowLocalMat = Cesium.Matrix4.fromTranslation(new Cesium.Cartesian3(0, 0, 0.06));
+
+    addBusBox(12.8,  2.55, 3.60,  0,     0, 2.38, '#c8102e');
+    addBusBox(12.74, 2.58, 0.54,  0,     0, 0.56, '#1e222b');
+    addBusBox(12.84, 2.59, 0.12,  0,     0, 2.26, '#d8dee6');
+    addBusBox(12.55, 2.48, 0.20,  0,     0, 4.28, '#d8dee6');
+    addBusBox(6.20,  1.76, 0.28,  0.30,  0, 4.50, '#cbd5e1');
+    addBusBox(12.15, 2.59, 1.04,  0,     0, 3.36, '#0f172a');
+    addBusBox(11.40, 2.59, 0.94,  0.10,  0, 1.68, '#0f172a');
+    addBusBox(0.10,  2.10, 0.90, -6.41,  0, 3.45, '#0f172a');
+    addBusBox(0.10,  1.88, 0.42,  6.41,  0, 2.56, '#ffaa00');
+    addBusBox(0.10,  1.35, 0.36, -6.41,  0, 2.66, '#ffaa00');
+    addBusBox(0.10,  1.92, 0.68, -6.41,  0, 1.48, '#1e293b');
+    addBusBox(0.10,  0.72, 0.18, -6.42,  0, 0.90, '#facc15');
+    addBusBox(0.12,  2.58, 0.24, -6.42,  0, 0.54, '#d8dee6');
+    addBusBox(0.12,  0.22, 0.38, -6.42, -1.06, 1.38, '#ef4444');
+    addBusBox(0.12,  0.22, 0.38, -6.42,  1.06, 1.38, '#ef4444');
+    addBusBox(0.12,  0.22, 0.22, -6.42, -1.06, 1.06, '#f59e0b');
+    addBusBox(0.12,  0.22, 0.22, -6.42,  1.06, 1.06, '#f59e0b');
+
+    (async () => {
+      try {
+        const res = await fetch('./bus.glb', { method: 'HEAD' });
+        if (!res.ok) return;
+        const m = await Cesium.Model.fromGltfAsync({ url: './bus.glb', scale: 1.0 });
+        viewer.scene.primitives.add(m);
+        glbBusModel = m;
+        state.usingGlb = true;
+        busParts.forEach(p => { p.primitive.show = false; });
+        showToast('✅ 已自動換上真實 bus.glb 模型！');
+      } catch (_) {}
+    })();
+
+    // ===== 節點重採樣 ＋ 3 輪溫柔圓角平滑（徹底消滅長亨起步急 V 彎爆模！）=====
+    let allKmbRoutesCache = null;
+
+    function buildResampledNodes(lineGps) {
+      const nodes = [];
+      let totalDist = 0;
+      const pushNode = (lat, lng, dist) => {
+        const fbAlt = estimateFallbackAlt(lat, lng);
+        nodes.push({ lat, lng, dist, heading: 0, rawAlt: fbAlt, alt: fbAlt, sampled: false, needRefresh: false, everBuilt: false, lastSampleMs: 0 });
+      };
+      pushNode(lineGps[0][0], lineGps[0][1], 0);
+
+      for (let i = 0; i < lineGps.length - 1; i++) {
+        const [lat0, lng0] = lineGps[i], [lat1, lng1] = lineGps[i + 1];
+        const segLen = gpsMeters(lat0, lng0, lat1, lng1);
+        if (segLen < 0.5) continue;
+        const steps = Math.max(1, Math.round(segLen / RESAMPLE_STEP));
+        for (let s = 1; s <= steps; s++) {
+          const t = s / steps;
+          totalDist += segLen / steps;
+          pushNode(lat0 + (lat1 - lat0) * t, lng0 + (lng1 - lng0) * t, totalDist);
+        }
+      }
+
+      // 3 輪溫柔圓角平滑：將所有過急嘅 V 字死角拉成順滑巴士彎，杜絕馬路自我重疊！
+      for (let pass = 0; pass < 3; pass++) {
+        const nLat = nodes.map(n => n.lat);
+        const nLng = nodes.map(n => n.lng);
+        for (let i = 1; i < nodes.length - 1; i++) {
+          nLat[i] = nodes[i - 1].lat * 0.22 + nodes[i].lat * 0.56 + nodes[i + 1].lat * 0.22;
+          nLng[i] = nodes[i - 1].lng * 0.22 + nodes[i].lng * 0.56 + nodes[i + 1].lng * 0.22;
+        }
+        for (let i = 1; i < nodes.length - 1; i++) {
+          nodes[i].lat = nLat[i]; nodes[i].lng = nLng[i];
+        }
+      }
+
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i];
+        const b = nodes[Math.min(i + 2, nodes.length - 1)];
+        const prev = nodes[Math.max(i - 2, 0)];
+        const pFrom = (b !== a) ? a : prev;
+        const pTo   = (b !== a) ? b : a;
+        const dN = (pTo.lat - pFrom.lat) * 111320;
+        const dE = (pTo.lng - pFrom.lng) * 111320 * Math.cos(a.lat * Math.PI / 180);
+        a.heading = Math.atan2(dE, dN);
+      }
+      return nodes;
+    }
+
+    function snapStopsToRoad(routeNo, stops, nodes) {
+      let monoMinIdx = 0;
+      return stops.map((st, idx) => {
+        const maxSearch = Math.min(nodes.length - 1, monoMinIdx + 850);
+        let bestIdx = monoMinIdx, bestScore = 1e9;
+        for (let i = monoMinIdx; i <= maxSearch; i++) {
+          const d = gpsMeters(st.lat, st.lng, nodes[i].lat, nodes[i].lng);
+          if (d < bestScore) { bestScore = d; bestIdx = i; }
+        }
+        if (bestScore > 260) {
+          for (let i = monoMinIdx; i < nodes.length; i++) {
+            const d = gpsMeters(st.lat, st.lng, nodes[i].lat, nodes[i].lng);
+            if (d < bestScore) { bestScore = d; bestIdx = i; }
+          }
+        }
+        monoMinIdx = bestIdx;
+        const n = nodes[bestIdx];
+        const leftLane = offsetLatLng(n.lat, n.lng, n.heading - Math.PI / 2, state.roadHalfWidth * 0.50);
+
+        const pin = userStopPins[`${routeNo}_${idx}`];
+        if (pin) {
+          return {
+            name_tc: st.name_tc, lat: st.lat, lng: st.lng,
+            nodeIdx: Math.min(nodes.length - 1, Math.max(0, pin.nodeIdx ?? bestIdx)),
+            roadLat: pin.lat, roadLng: pin.lng, roadHeading: pin.heading, pinned: true
+          };
+        }
+        return {
+          name_tc: st.name_tc, lat: st.lat, lng: st.lng,
+          nodeIdx: bestIdx, roadLat: leftLane.lat, roadLng: leftLane.lng, roadHeading: n.heading, pinned: false
+        };
+      });
+    }
+
+    async function fetchRoutePack(routeNo) {
+      if (state.routeCache[routeNo]) return state.routeCache[routeNo];
+      document.getElementById('led-stop').textContent = `載入九巴官方 ${routeNo} 順滑真走線...`;
+
+      let rawStops = FALLBACK_STOPS[routeNo];
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 7000);
+        if (!allKmbRoutesCache) {
+          const res = await fetch('https://data.etabus.gov.hk/v1/transport/kmb/route/', { signal: ctrl.signal });
+          const j = await res.json();
+          allKmbRoutesCache = j.data || [];
+        }
+        const cands = allKmbRoutesCache.filter(r => r.route === routeNo && r.orig_tc.includes('長亨'));
+        const picked = cands.find(r => r.service_type === '1') || cands[0];
+        if (picked) {
+          const dir = picked.bound === 'O' ? 'outbound' : 'inbound';
+          const rsRes = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/route-stop/${routeNo}/${dir}/${picked.service_type}`, { signal: ctrl.signal });
+          const rsJson = await rsRes.json();
+          const rows = (rsJson.data || []).sort((a, b) => Number(a.seq) - Number(b.seq));
+          rawStops = await Promise.all(rows.map(async row => {
+            const sr = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/stop/${row.stop}`, { signal: ctrl.signal });
+            const sj = await sr.json();
+            return { name_tc: sj.data.name_tc, lat: parseFloat(sj.data.lat), lng: parseFloat(sj.data.long) };
+          }));
+        }
+        clearTimeout(t);
+      } catch (_) {}
+
+      let routeRes = null;
+      try { routeRes = await fetchOsmRealBusRoute(routeNo, rawStops); } catch (_) {}
+      if (!routeRes) routeRes = await fetchSmartOsrmFallback(rawStops);
+
+      const nodes = buildResampledNodes(routeRes.lineGps);
+      const stops = snapStopsToRoad(routeNo, rawStops, nodes);
+      const pack = { stops, nodes, source: routeRes.source };
+      state.routeCache[routeNo] = pack;
+      return pack;
+    }
+
+    async function switchRoute(routeNo) {
+      state.route = routeNo;
+      document.getElementById('btn-42c').className = 'hud-btn' + (routeNo === '42C' ? ' active-42c' : '');
+      document.getElementById('btn-x42c').className = 'hud-btn' + (routeNo === 'X42C' ? ' active-x42c' : '');
+
+      const pack = await fetchRoutePack(routeNo);
+      state.stops = pack.stops;
+      state.routeNodes = pack.nodes;
+      state.routeSourceLabel = pack.source;
+      document.getElementById('route-status-line').textContent = `🛣️ 走線來源：${pack.source}（共 ${pack.nodes.length} 節點）`;
+      state.gantryNodeMap = matchGantriesToRouteNodes(routeNo, pack.nodes);
+      loadRealHongKongTrafficLights(routeNo, pack.nodes);
+      placeBusAtStop(0);
+      showToast(`✅ ${routeNo} 已就緒（${pack.source}）`, 3200);
+    }
+
+    function placeBusAtStop(idx) {
+      if (!state.stops.length) return;
+      const i = Math.max(0, Math.min(idx, state.stops.length - 1));
+      const st = state.stops[i];
+      state.nearestNodeIdx = st.nodeIdx;
+      state.lat = st.roadLat;
+      state.lng = st.roadLng;
+      state.heading = st.roadHeading;
+      state.pitch = 0;
+      state.speed = 0;
+      state.steer = 0;
+      state.doorsOpen = false;
+      state.wheelGroundAlt = undefined;
+      state.snapGraceTimer = 3.0;
+      document.getElementById('btn-door').textContent = '🚪 開關車門';
+
+      state.stopIndex = Math.min(i + 1, state.stops.length - 1);
+
+      const ex = getHeightExcludeList();
+      const offsets = [-12, -9, -6, -3, 0, 3, 6, 9, 12, 16];
+      for (const d of offsets) {
+        const k = Math.max(0, Math.min(state.routeNodes.length - 1, st.nodeIdx + d));
+        const n = state.routeNodes[k];
+        const h = probeCleanRoadAlt(n.lat, n.lng, n.heading, ex);
+        if (h !== undefined) {
+          n.rawAlt = h; n.sampled = true; n.needRefresh = false; n.lastSampleMs = performance.now();
+        }
+      }
+      rebuildTrenchAndRoad();
+      state.alt = state.routeNodes[st.nodeIdx].alt + 0.08;
+
+      const targetStopIdx = st.nodeIdx;
+      setTimeout(() => {
+        if (Math.abs(state.nearestNodeIdx - targetStopIdx) < 16) {
+          for (let d = -8; d <= 18; d++) {
+            const k = Math.max(0, Math.min(state.routeNodes.length - 1, targetStopIdx + d));
+            state.routeNodes[k].needRefresh = true;
+          }
+          state.newlySampledCount = 5;
+        }
+      }, 1500);
+
+      if (state.camMode === 2) {
+        viewer.camera.setView({
+          destination: Cesium.Cartesian3.fromDegrees(state.lng - 0.001, state.lat - 0.001, state.alt + 90),
+          orientation: { heading: Cesium.Math.toRadians(45), pitch: Cesium.Math.toRadians(-35), roll: 0 }
+        });
+      }
+      const z = getUnderFlyoverZone(st.roadLat, st.roadLng);
+      showToast(z ? `🚌 已泊正路面（${z.name}）：${st.name_tc}` : `🚌 已泊正左線：${st.name_tc}`);
+    }
+
+    function pinCurrentStopLocation() {
+      if (!state.stops.length) return;
+      const nextSt = state.stops[state.stopIndex];
+      const prevIdx = Math.max(0, state.stopIndex - 1);
+      const prevSt = state.stops[prevIdx];
+      const dNext = gpsMeters(state.lat, state.lng, nextSt.roadLat, nextSt.roadLng);
+      const dPrev = gpsMeters(state.lat, state.lng, prevSt.roadLat, prevSt.roadLng);
+      const targetIdx = dNext <= dPrev ? state.stopIndex : prevIdx;
+      const st = state.stops[targetIdx];
+
+      st.roadLat = state.lat; st.roadLng = state.lng; st.roadHeading = state.heading;
+      st.nodeIdx = state.nearestNodeIdx; st.pinned = true;
+
+      userStopPins[`${state.route}_${targetIdx}`] = {
+        lat: state.lat, lng: state.lng, heading: state.heading, nodeIdx: state.nearestNodeIdx
+      };
+      try { localStorage.setItem(STORAGE_KEY_PINS, JSON.stringify(userStopPins)); } catch (_) {}
+      rebuildTrenchAndRoad();
+      showToast(`📍 已將「${st.name_tc}」永久釘正喺目前位置！`, 3200);
+    }
+
+    function toggleDoors() {
+      unlockAudio();
+      if (Math.abs(state.speed) > 0.8) { showToast('架車未停定，唔可以開門！'); return; }
+      state.doorsOpen = !state.doorsOpen;
+      playAirBrake();
+
+      if (state.doorsOpen) {
+        document.getElementById('btn-door').textContent = '🚪 關閉車門';
+        const target = state.stops[state.stopIndex];
+        if (target) {
+          const d = gpsMeters(state.lat, state.lng, target.roadLat, target.roadLng);
+          if (d <= 45) {
+            const boarding = Math.floor(Math.random() * 6) + 2;
+            state.passengers += boarding;
+            playOctopusBeep(Math.min(boarding, 4));
+            showToast(`✅ 埋站成功！上咗 ${boarding} 位乘客（共 ${state.passengers} 人）`);
+            if (state.stopIndex < state.stops.length - 1) {
+              state.stopIndex++;
+              rebuildTrenchAndRoad();
+            }
+          } else {
+            showToast('車門已開（埋正紅色候車亭同黃格先上到客）');
+          }
+        }
+      } else {
+        document.getElementById('btn-door').textContent = '🚪 開關車門';
+        const nextSt = state.stops[state.stopIndex];
+        if (nextSt) announceStop(`下一站係，${nextSt.name_tc}`);
+      }
+    }
+
+    // ===== 右上角 MM2 旋轉雷達（地政總署官方高清平面道路圖＋中文路名）=====
+    const radarCtx = document.getElementById('radar-canvas').getContext('2d');
+    const radarTileCache = new Map();
+    const RADAR_Z = 17;
+
+    function getRadarTile(type, z, x, y) {
+      const key = `${type}_${z}_${x}_${y}`;
+      if (radarTileCache.has(key)) return radarTileCache.get(key);
+      if (radarTileCache.size > 60) radarTileCache.delete(radarTileCache.keys().next().value);
+      const img = new Image(); img.ready = false;
+      img.onload = () => { img.ready = true; };
+      img.src = (type === 'base' ? LANDSD_BASEMAP_URL : LANDSD_LABEL_URL).replace('{z}', z).replace('{x}', x).replace('{y}', y);
+      radarTileCache.set(key, img);
+      return img;
+    }
+
+    function latLngToTileXY(lat, lng, z) {
+      const n = Math.pow(2, z);
+      const tx = ((lng + 180) / 360) * n;
+      const rad = lat * Math.PI / 180;
+      const ty = ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n;
+      return [tx, ty];
+    }
+
+    function drawLandsDRadar() {
+      const W = 210, cx = 105, cy = 105;
+      radarCtx.clearRect(0, 0, W, W);
+      radarCtx.fillStyle = '#dbe4ee';
+      radarCtx.fillRect(0, 0, W, W);
+
+      const [busTx, busTy] = latLngToTileXY(state.lat, state.lng, RADAR_Z);
+      const baseTx = Math.floor(busTx), baseTy = Math.floor(busTy);
+      const busPxX = busTx * 256, busPxY = busTy * 256;
+
+      radarCtx.save();
+      radarCtx.translate(cx, cy);
+      radarCtx.rotate(-state.heading);
+
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const tx = baseTx + dx, ty = baseTy + dy;
+          const drawX = tx * 256 - busPxX, drawY = ty * 256 - busPxY;
+          const bImg = getRadarTile('base', RADAR_Z, tx, ty);
+          if (bImg.ready) radarCtx.drawImage(bImg, drawX, drawY, 256, 256);
+          const lImg = getRadarTile('lbl', RADAR_Z, tx, ty);
+          if (lImg.ready) radarCtx.drawImage(lImg, drawX, drawY, 256, 256);
+        }
+      }
+
+      if (state.routeNodes.length > 1) {
+        radarCtx.strokeStyle = state.route === '42C' ? 'rgba(220,38,38,0.88)' : 'rgba(29,78,216,0.9)';
+        radarCtx.lineWidth = 4.5;
+        radarCtx.beginPath();
+        let started = false;
+        const from = Math.max(0, state.nearestNodeIdx - 22);
+        const to   = Math.min(state.routeNodes.length - 1, state.nearestNodeIdx + 36);
+        for (let i = from; i <= to; i++) {
+          const [ntx, nty] = latLngToTileXY(state.routeNodes[i].lat, state.routeNodes[i].lng, RADAR_Z);
+          const px = ntx * 256 - busPxX, py = nty * 256 - busPxY;
+          if (!started) { radarCtx.moveTo(px, py); started = true; }
+          else radarCtx.lineTo(px, py);
+        }
+        radarCtx.stroke();
+      }
+
+      const target = state.stops[state.stopIndex];
+      if (target) {
+        const [stx, sty] = latLngToTileXY(target.roadLat, target.roadLng, RADAR_Z);
+        let px = stx * 256 - busPxX, py = sty * 256 - busPxY;
+        const d = Math.hypot(px, py);
+        if (d > 90) { px = (px / d) * 90; py = (py / d) * 90; }
+        radarCtx.fillStyle = '#facc15';
+        radarCtx.beginPath(); radarCtx.arc(px, py, 6.8, 0, Math.PI * 2); radarCtx.fill();
+        radarCtx.strokeStyle = '#111'; radarCtx.lineWidth = 2; radarCtx.stroke();
+      }
+      radarCtx.restore();
+
+      radarCtx.fillStyle = '#dc2626'; radarCtx.strokeStyle = '#ffffff'; radarCtx.lineWidth = 2;
+      radarCtx.beginPath();
+      radarCtx.moveTo(cx, cy - 10); radarCtx.lineTo(cx + 8, cy + 8);
+      radarCtx.lineTo(cx, cy + 4);  radarCtx.lineTo(cx - 8, cy + 8);
+      radarCtx.closePath();
+      radarCtx.fill(); radarCtx.stroke();
+    }
+
+    // ===== 方向鎖定連續軌道投影（永不跳去對面線令馬路「斷咗」！）=====
+    function sampleContinuousTrack(lat, lng, busHeading, hintIdx) {
+      const nodes = state.routeNodes;
+      if (nodes.length < 2) return null;
+      const cosLat = Math.cos(lat * Math.PI / 180);
+      const from = Math.max(0, hintIdx - 14);
+      const to   = Math.min(nodes.length - 2, hintIdx + 22);
+
+      let bestSeg = Math.max(0, Math.min(nodes.length - 2, hintIdx));
+      let bestT = 0, bestRealDist = 1e9, bestCost = Infinity;
+
+      const checkSeg = (i, useHintBias) => {
+        const a = nodes[i], b = nodes[i + 1];
+        const ax = (a.lng - lng) * 111320 * cosLat, ay = (a.lat - lat) * 111320;
+        const bx = (b.lng - lng) * 111320 * cosLat, by = (b.lat - lat) * 111320;
+        const vx = bx - ax, vy = by - ay;
+        const len2 = vx * vx + vy * vy || 1e-6;
+        const t = Math.max(0, Math.min(1, -(ax * vx + ay * vy) / len2));
+        const px = ax + vx * t, py = ay + vy * t;
+        const d = Math.hypot(px, py);
+
+        // 方向懲罰：與車頭相差 > 95° 嘅對面線直接加罰 55m，防止突然跳軌斷路！
+        const hDiff = Math.abs(angleDiff(busHeading, a.heading));
+        const dirPenalty = hDiff > 1.65 ? 55 : (hDiff > 1.0 ? 14 : 0);
+        const idxPenalty = useHintBias ? Math.abs(i - hintIdx) * 0.45 : 0;
+        const cost = d + dirPenalty + idxPenalty;
+        if (cost < bestCost) { bestCost = cost; bestRealDist = d; bestSeg = i; bestT = t; }
+      };
+
+      for (let i = from; i <= to; i++) checkSeg(i, true);
+      if (bestRealDist > 95) {
+        bestCost = Infinity;
+        for (let i = 0; i < nodes.length - 1; i += 2) checkSeg(i, false);
+      }
+
+      const nA = nodes[bestSeg], nB = nodes[bestSeg + 1];
+      const interpAlt = nA.alt + (nB.alt - nA.alt) * bestT;
+      state.nearestNodeIdx = (bestT > 0.5 && bestSeg + 1 < nodes.length) ? bestSeg + 1 : bestSeg;
+
+      const iPrev = Math.max(0, bestSeg - 2);
+      const iNext = Math.min(nodes.length - 1, bestSeg + 3);
+      const spanD = Math.max(8, gpsMeters(nodes[iPrev].lat, nodes[iPrev].lng, nodes[iNext].lat, nodes[iNext].lng));
+      const slope = (nodes[iNext].alt - nodes[iPrev].alt) / spanD;
+
+      return { dist: bestRealDist, alt: interpAlt, slope, heading: nA.heading };
+    }
+
+    // ===== 主物理、不斷路續接與 60 FPS 渲染迴圈 =====
+    const MAX_SPEED = 70 / 3.6, MAX_REV = -15 / 3.6, WHEELBASE = 6.8, MAX_STEER = 0.54;
+    let lastTime = performance.now(), frameCount = 0, wasBraking = false;
+
+    const wheelWrap = document.getElementById('wheel-wrap');
+    const cockpitOverlay = document.getElementById('cockpit-overlay');
+    const speedEl = document.getElementById('speed-val');
+    const altEl = document.getElementById('alt-val');
+
+    function tick(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      frameCount++;
+
+      state.fpsFrames++;
+      if (now - state.fpsLastMs >= 1000) {
+        state.curFps = Math.round((state.fpsFrames * 1000) / (now - state.fpsLastMs));
+        state.fpsFrames = 0;
+        state.fpsLastMs = now;
+      }
+
+      const braking = input.brake && state.speed > 0.25;
+      if (wasBraking && Math.abs(state.speed) < 0.2) playAirBrake();
+      wasBraking = braking;
+
+      if (state.doorsOpen) {
+        state.speed *= Math.max(0, 1 - 7 * dt);
+      } else {
+        if (input.gas) state.speed += 4.3 * dt;
+        else if (input.brake) state.speed -= (state.speed > 0.2 ? 9.5 : 3.0) * dt;
+        else {
+          const drag = 1.7 * dt;
+          if (Math.abs(state.speed) <= drag) state.speed = 0;
+          else state.speed -= Math.sign(state.speed) * drag;
+        }
+      }
+      state.speed = Math.max(MAX_REV, Math.min(MAX_SPEED, state.speed));
+
+      const targetSteer = (input.right ? MAX_STEER : 0) - (input.left ? MAX_STEER : 0);
+      state.steer += (targetSteer - state.steer) * Math.min(1, 8.2 * dt);
+
+      if (Math.abs(state.speed) > 0.04) {
+        state.heading += (state.speed / WHEELBASE) * Math.tan(state.steer) * dt;
+        const dist = state.speed * dt;
+        state.lat += (Math.cos(state.heading) * dist) / 111320;
+        state.lng += (Math.sin(state.heading) * dist) / (111320 * Math.cos(state.lat * Math.PI / 180));
+      }
+
+      const track = sampleContinuousTrack(state.lat, state.lng, state.heading, state.nearestNodeIdx);
+      const nodes = state.routeNodes;
+
+      if (frameCount % 3 === 0) stepIncrementalHeightSample();
+
+      if (frameCount % 6 === 0) {
+        const wh = probeUnderWheelAlt(state.lat, state.lng, state.heading, getHeightExcludeList());
+        if (wh !== undefined) {
+          state.wheelGroundAlt = wh;
+          if (track && track.dist < 14 && wh < track.alt - 0.35 && wh > track.alt - 6.0) {
+            const curNode = nodes[state.nearestNodeIdx];
+            if (curNode) {
+              curNode.rawAlt = Math.min(curNode.rawAlt, wh);
+              curNode.sampled = true;
+              state.newlySampledCount += 2;
+            }
+          }
+        }
+      }
+
+      // 每行前 30m 即無縫續接 380m 連續馬路，徹底杜絕「路段斷咗」！
+      if (nodes.length > 1) {
+        const movedFar = Math.abs(state.nearestNodeIdx - state.lastBuildCenterIdx) >= 3;
+        const batchReady = state.newlySampledCount >= 3 && (now - state.lastBuildMs > 1050);
+        const gentleReady = state.newlySampledCount > 0 && (now - state.lastBuildMs > 2200);
+        if (movedFar || batchReady || gentleReady) rebuildTrenchAndRoad();
+      }
+
+      if (state.snapGraceTimer > 0) state.snapGraceTimer -= dt;
+
+      if (track && track.dist <= 28) {
+        let targetAlt = track.alt + (state.cutEnabled ? 0.08 : 0.0);
+        if (!state.cutEnabled && state.wheelGroundAlt !== undefined) {
+          const wDiff = state.wheelGroundAlt - track.alt;
+          if (wDiff < -0.15 && wDiff > -5.5) targetAlt = state.wheelGroundAlt;
+          else if (wDiff >= -0.15 && wDiff <= 1.1) targetAlt = track.alt * 0.55 + state.wheelGroundAlt * 0.45;
+        }
+        const diff = targetAlt - state.alt;
+        if (state.snapGraceTimer > 0) {
+          state.alt += diff * Math.min(1, 9.5 * dt);
+        } else {
+          const maxUp = Math.max(0.45, Math.abs(state.speed) * 0.22) * dt;
+          const maxDown = Math.max(3.6, Math.abs(state.speed) * 0.48) * dt;
+          state.alt += Math.max(-maxDown, Math.min(maxUp, diff * Math.min(1, 9.0 * dt)));
+        }
+        const alignSign = Math.cos(state.heading - track.heading) >= 0 ? 1 : -1;
+        const targetPitch = Math.max(-0.14, Math.min(0.14, Math.atan(track.slope * alignSign)));
+        state.pitch += (targetPitch - state.pitch) * Math.min(1, 4.5 * dt);
+      } else if (state.wheelGroundAlt !== undefined) {
+        const diff = state.wheelGroundAlt - state.alt;
+        if (diff > -5 && diff < 1.5) state.alt += diff * Math.min(1, 6.0 * dt);
+        state.pitch *= 0.92;
+      }
+
+      const busCart = Cesium.Cartesian3.fromDegrees(state.lng, state.lat, state.alt);
+      const hpr = new Cesium.HeadingPitchRoll(state.heading - Math.PI / 2, -state.pitch, 0);
+      const busFrame = Cesium.Transforms.headingPitchRollToFixedFrame(busCart, hpr);
+
+      const showExterior = (state.camMode !== 1);
+      if (busShadowPrim) {
+        busShadowPrim.show = showExterior;
+        Cesium.Matrix4.multiply(busFrame, busShadowLocalMat, busShadowPrim.modelMatrix);
+      }
+      if (state.usingGlb && glbBusModel) {
+        glbBusModel.show = showExterior;
+        glbBusModel.modelMatrix = busFrame;
+      } else {
+        for (const p of busParts) {
+          p.primitive.show = showExterior;
+          Cesium.Matrix4.multiply(busFrame, p.localMat, p.primitive.modelMatrix);
+        }
+      }
+
+      if (state.camMode === 1) {
+        cockpitOverlay.classList.add('active');
+        wheelWrap.style.transform = `rotate(${((state.steer / MAX_STEER) * 135).toFixed(1)}deg)`;
+      } else {
+        cockpitOverlay.classList.remove('active');
+      }
+
+      if (state.camMode === 2) {
+        viewer.camera.frustum.near = 1.0;
+        viewer.camera.frustum.far = 1400.0;
+        viewer.scene.screenSpaceCameraController.enableInputs = true;
+      } else {
+        viewer.camera.frustum.near = 0.45;
+        viewer.camera.frustum.far = state.viewDist;
+        viewer.scene.screenSpaceCameraController.enableInputs = false;
+
+        const eyeLocal = state.camMode === 0
+          ? new Cesium.Cartesian3(-13.8, 0, 4.55)
+          : new Cesium.Cartesian3(5.3, -0.62, 1.98);
+        const lookLocal = state.camMode === 0
+          ? new Cesium.Cartesian3(18.0, 0, 2.00)
+          : new Cesium.Cartesian3(36.0, -0.62, 1.68);
+
+        const eyeW = Cesium.Matrix4.multiplyByPoint(busFrame, eyeLocal, new Cesium.Cartesian3());
+        const lookW = Cesium.Matrix4.multiplyByPoint(busFrame, lookLocal, new Cesium.Cartesian3());
+        const dirW = Cesium.Cartesian3.normalize(Cesium.Cartesian3.subtract(lookW, eyeW, new Cesium.Cartesian3()), new Cesium.Cartesian3());
+        const upRaw = Cesium.Cartesian3.normalize(eyeW, new Cesium.Cartesian3());
+        const rightW = Cesium.Cartesian3.normalize(Cesium.Cartesian3.cross(dirW, upRaw, new Cesium.Cartesian3()), new Cesium.Cartesian3());
+        const upW = Cesium.Cartesian3.normalize(Cesium.Cartesian3.cross(rightW, dirW, new Cesium.Cartesian3()), new Cesium.Cartesian3());
+
+        viewer.camera.setView({ destination: eyeW, orientation: { direction: dirW, up: upW } });
+      }
+
+      if (frameCount % 12 === 0) updateTrafficLightBulbs(now * 0.001);
+
+      if (frameCount % 30 === 0 && activeTileset && activeTileset.statistics) {
+        const sel = activeTileset.statistics.selected || 0;
+        const cutTag = state.cutEnabled ? '✂️挖槽開' : '原實景';
+        const z = getUnderFlyoverZone(state.lat, state.lng);
+        const zTag = z ? `｜🔒${z.name}` : '';
+        updateStreamStatus(`✅ ${state.curFps} FPS｜${cutTag}｜${sel} 塊｜SSE ${state.sse}${zTag}`, 'ok');
+      }
+
+      const kmh = Math.round(Math.abs(state.speed) * 3.6);
+      speedEl.textContent = state.speed < -0.2 ? `R ${kmh}` : String(kmh);
+      speedEl.classList.toggle('limit', kmh >= 69);
+      altEl.textContent = `高:${Math.round(state.alt)}m`;
+
+      const target = state.stops[state.stopIndex];
+      if (target) {
+        const d = Math.round(gpsMeters(state.lat, state.lng, target.roadLat, target.roadLng));
+        document.getElementById('led-stop').textContent = `${state.route} 下一站(${state.stopIndex + 1}/${state.stops.length})：${target.name_tc}`;
+        document.getElementById('led-dist').textContent = d >= 1000 ? `${(d / 1000).toFixed(2)} km` : `${d} m`;
+        document.getElementById('btn-door').classList.toggle('ready', d <= 42 && Math.abs(state.speed) < 0.8 && !state.doorsOpen);
+      }
+
+      if (frameCount % 5 === 0) drawLandsDRadar();
+      requestAnimationFrame(tick);
+    }
+
+    // ===== 觸控與按鈕綁定 =====
+    function bindHold(id, key) {
+      const el = document.getElementById(id);
+      const on = (e) => { e.preventDefault(); unlockAudio(); input[key] = true; el.classList.add('pressed'); };
+      const off = (e) => { e.preventDefault(); input[key] = false; el.classList.remove('pressed'); };
+      el.addEventListener('touchstart', on, { passive: false });
+      el.addEventListener('touchend', off, { passive: false });
+      el.addEventListener('touchcancel', off, { passive: false });
+      el.addEventListener('mousedown', on); el.addEventListener('mouseup', off); el.addEventListener('mouseleave', off);
+    }
+    bindHold('ctrl-gas', 'gas'); bindHold('ctrl-brake', 'brake');
+    bindHold('ctrl-left', 'left'); bindHold('ctrl-right', 'right');
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp','KeyW'].includes(e.code)) input.gas = true;
+      if (['ArrowDown','KeyS'].includes(e.code)) input.brake = true;
+      if (['ArrowLeft','KeyA'].includes(e.code)) input.left = true;
+      if (['ArrowRight','KeyD'].includes(e.code)) input.right = true;
+      if (e.code === 'Space') { e.preventDefault(); toggleDoors(); }
+      if (e.code === 'KeyC') document.getElementById('btn-cam').click();
+    });
+    window.addEventListener('keyup', (e) => {
+      if (['ArrowUp','KeyW'].includes(e.code)) input.gas = false;
+      if (['ArrowDown','KeyS'].includes(e.code)) input.brake = false;
+      if (['ArrowLeft','KeyA'].includes(e.code)) input.left = false;
+      if (['ArrowRight','KeyD'].includes(e.code)) input.right = false;
+    });
+
+    document.getElementById('btn-start').addEventListener('click', () => {
+      unlockAudio();
+      document.getElementById('start-overlay').style.display = 'none';
+      announceStop(`歡迎乘搭九巴${state.route}線，連續不斷路同露天長安走線已啟動`);
+    });
+    document.getElementById('btn-42c').addEventListener('click', () => switchRoute('42C'));
+    document.getElementById('btn-x42c').addEventListener('click', () => switchRoute('X42C'));
+    document.getElementById('btn-door').addEventListener('click', toggleDoors);
+    document.getElementById('btn-pin').addEventListener('click', pinCurrentStopLocation);
+
+    document.getElementById('btn-next').addEventListener('click', () => {
+      if (!state.stops.length) return;
+      placeBusAtStop(state.stopIndex);
+    });
+
+    document.getElementById('btn-cut').addEventListener('click', (e) => {
+      state.cutEnabled = !state.cutEnabled;
+      e.target.textContent = state.cutEnabled ? '✂️挖路槽:開' : '✂️挖路槽:關';
+      e.target.classList.toggle('cut-on', state.cutEnabled);
+      rebuildTrenchAndRoad();
+      showToast(state.cutEnabled ? '✂️ 已開啟連續 GPU 挖路槽！' : '已暫停挖路槽');
+    });
+
+    document.getElementById('btn-guide').addEventListener('click', (e) => {
+      state.showChevrons = !state.showChevrons;
+      e.target.textContent = state.showChevrons ? '❯箭咀:開' : '❯箭咀:關';
+      rebuildTrenchAndRoad();
+      showToast(state.showChevrons ? '已顯示黃金 > 導引箭咀' : '已隱藏箭咀');
+    });
+
+    document.getElementById('btn-cam').addEventListener('click', () => {
+      state.camMode = (state.camMode + 1) % 3;
+      const names = ['視角:追尾', '視角:司機位', '視角:自由航拍'];
+      document.getElementById('btn-cam').textContent = names[state.camMode];
+      if (state.camMode === 2) {
+        viewer.camera.setView({
+          destination: Cesium.Cartesian3.fromDegrees(state.lng - 0.001, state.lat - 0.001, state.alt + 90),
+          orientation: { heading: Cesium.Math.toRadians(45), pitch: Cesium.Math.toRadians(-35), roll: 0 }
+        });
+        showToast('自由航拍：可用手指轉圈驗收 380m 不斷路與長安露天順過！');
+      } else {
+        showToast(`已切換：${names[state.camMode]}`);
+      }
+    });
+
+    document.querySelectorAll('.jump-chip').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const kw = btn.dataset.kw;
+        let idx = state.stops.findIndex(s => s.name_tc.includes(kw));
+        if (idx === -1 && (kw === '長安' || kw === '青衣花園')) {
+          await switchRoute('42C');
+          idx = state.stops.findIndex(s => s.name_tc.includes(kw));
+        }
+        if (idx >= 0) placeBusAtStop(idx);
+        else showToast(`此路線暫無包含「${kw}」之車站`);
+      });
+    });
+
+    // 設定彈窗控制
+    const urlInput = document.getElementById('url-input');
+    const savedUrl = localStorage.getItem(STORAGE_KEY_URL) || DEFAULT_TILESET_URL;
+    urlInput.value = savedUrl;
+
+    document.getElementById('btn-stream').addEventListener('click', () => document.getElementById('stream-modal').classList.add('open'));
+    document.getElementById('btn-close-stream').addEventListener('click', () => document.getElementById('stream-modal').classList.remove('open'));
+
+    document.querySelectorAll('.q-btn[data-sse]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.q-btn[data-sse]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.sse = Number(btn.dataset.sse);
+        if (activeTileset) activeTileset.maximumScreenSpaceError = state.sse;
+        showToast(`實景 SSE 已調至：${state.sse}`);
+      });
+    });
+    document.querySelectorAll('.q-btn[data-res]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.q-btn[data-res]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.resScale = Number(btn.dataset.res);
+        viewer.resolutionScale = Math.min(window.devicePixelRatio || 2.0, state.resScale);
+        showToast(`畫面銳利度：${state.resScale.toFixed(2)}x`);
+      });
+    });
+    document.querySelectorAll('.q-btn[data-width]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.q-btn[data-width]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.roadHalfWidth = Number(btn.dataset.width);
+        rebuildTrenchAndRoad();
+        showToast(`馬路闊度：${(state.roadHalfWidth * 2).toFixed(1)}m`);
+      });
+    });
+    document.getElementById('btn-sky-mode').addEventListener('click', () => {
+      state.overcastSky = !state.overcastSky;
+      applySkyTone();
+      showToast(state.overcastSky ? '已切換：香港柔和陰天寫實灰調' : '已切換：晴朗藍天調');
+    });
+    document.getElementById('btn-toggle-tl').addEventListener('click', (e) => {
+      state.showTrafficLights = !state.showTrafficLights;
+      e.target.classList.toggle('active', state.showTrafficLights);
+      e.target.textContent = state.showTrafficLights ? '🚦 真實紅綠燈（開）' : '🚦 真實紅綠燈（關）';
+      rebuildTrenchAndRoad();
+    });
+    document.getElementById('btn-toggle-signs').addEventListener('click', (e) => {
+      state.showSigns = !state.showSigns;
+      e.target.classList.toggle('active', state.showSigns);
+      e.target.textContent = state.showSigns ? '🚧 路牌與護欄（開）' : '🚧 路牌與護欄（關）';
+      rebuildTrenchAndRoad();
+    });
+    document.getElementById('btn-reload-route').addEventListener('click', () => {
+      delete savedOsmRoutes[state.route];
+      try { localStorage.setItem(STORAGE_KEY_ROUTE, JSON.stringify(savedOsmRoutes)); } catch (_) {}
+      delete state.routeCache[state.route];
+      document.getElementById('stream-modal').classList.remove('open');
+      switchRoute(state.route);
+      showToast('🔄 正在重新整理順滑真走線...');
+    });
+    document.getElementById('btn-resnap').addEventListener('click', () => {
+      const start = Math.max(0, state.nearestNodeIdx - WINDOW_BACK);
+      const end   = Math.min(state.routeNodes.length - 1, state.nearestNodeIdx + WINDOW_AHEAD);
+      for (let i = start; i <= end; i++) { state.routeNodes[i].sampled = false; state.routeNodes[i].needRefresh = true; }
+      state.newlySampledCount = 5;
+      state.snapGraceTimer = 2.0;
+      document.getElementById('stream-modal').classList.remove('open');
+      showToast('📍 正在重掃並壓實附近路面高度...');
+    });
+    document.getElementById('btn-clear-pins').addEventListener('click', () => {
+      userStopPins = {}; localStorage.removeItem(STORAGE_KEY_PINS);
+      state.routeCache = {}; switchRoute(state.route);
+      document.getElementById('stream-modal').classList.remove('open');
+      showToast('已清除所有自訂車站釘位');
+    });
+    document.getElementById('btn-apply-url').addEventListener('click', () => {
+      const u = urlInput.value.trim();
+      if (!u) return;
+      localStorage.setItem(STORAGE_KEY_URL, u);
+      loadLandsDTileset(u);
+      document.getElementById('stream-modal').classList.remove('open');
+    });
+
+    // 啟動引擎！
+    (async () => {
+      loadLandsDTileset(savedUrl);
+      await switchRoute('42C');
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
